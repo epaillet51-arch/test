@@ -1,0 +1,159 @@
+extends SceneTree
+## Rule and AI tests. Run from the project folder:
+##   godot --headless --script tests/run_tests.gd
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	# Nodes only count as inside the tree once the first frame has started.
+	await process_frame
+	_test_costs()
+	_test_worlds()
+	_test_vehicle_is_amphibious()
+	_test_build_rules()
+	_test_income_follows_ore_level()
+	_test_ai_matches()
+	print("FAILED: %d" % _failures if _failures else "All tests passed")
+	quit(1 if _failures else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		_failures += 1
+		printerr("  FAIL: ", what)
+
+
+func new_game(opponents: int, s: int) -> Game:
+	var g := Game.new()
+	g.set_process(false)
+	root.add_child(g)
+	g.setup(opponents, s)
+	return g
+
+
+func site(g: Game, isl: Island) -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	return g.find_site(isl, rng)
+
+
+func _test_costs() -> void:
+	print("costs")
+	check(BuildingTypes.cost(&"mine", 0) == 50.0, "first mine costs 50")
+	check(BuildingTypes.cost(&"mine", 3) > BuildingTypes.cost(&"mine", 2), "price rises")
+	check(Game.START_RESOURCES >= BuildingTypes.cost(&"mine", 0), "first mine is affordable")
+	for t in BuildingTypes.ORDER:
+		if t != &"mine":
+			check(BuildingTypes.cost(t, 0) > Game.START_RESOURCES, "%s can't use up the start money before a mine exists" % t)
+
+
+func _test_worlds() -> void:
+	print("worlds")
+	for opponents in 6:
+		for s in 4:
+			var g := new_game(opponents, 100 + s)
+			var w := g.world
+			check(w.islands.size() == World.island_total(opponents + 1), "island count")
+			var levels := {}
+			for i in w.islands.size():
+				var isl := w.islands[i]
+				levels[isl.level] = true
+				check(isl.level >= 1 and isl.level <= 5, "level in range")
+				check(site(g, isl) != Vector2.INF, "%s has building room (seed %d)" % [isl.display_name, s])
+				for j in i:
+					var o := w.islands[j]
+					check(isl.center.distance_to(o.center) > isl.radius + o.radius + 10.0, "water between islands")
+			check(levels.size() >= 2, "ore levels differ")
+			g.free()
+
+
+func _test_vehicle_is_amphibious() -> void:
+	print("vehicle")
+	var g := new_game(1, 5)
+	var v := g.player.vehicle
+	var target := g.world.islands[1]
+	v.place(g.world.islands[0].center, target.center, g.world)
+	check(not v.afloat, "starts on land")
+	v.throttle = 1.0
+	var swam := false
+	var landed := false
+	for i in 2000:
+		var to := target.center - v.ground_pos()
+		v.steer = clampf(-wrapf(atan2(-to.x, -to.y) - v.yaw, -PI, PI) * 2.0, -1, 1)
+		v.step(0.03, g.world, g.vehicles)
+		swam = swam or v.afloat
+		if v.afloat:
+			check(absf(v.position.y - Vehicle.FLOAT_HEIGHT) < 0.2, "floats at the surface")
+		if g.world.island_at(v.ground_pos()) == target:
+			landed = true
+			break
+	check(swam, "crossed water")
+	check(landed, "drove from island to island")
+	g.free()
+
+
+func _test_build_rules() -> void:
+	print("build rules")
+	var g := new_game(1, 11)
+	var me := g.player
+	var rival := g.factions[1]
+	var isl := g.world.islands[0]
+	var p := site(g, isl)
+	check(not g.try_build(&"mine", me, Vector2(g.world.bounds + 60, 0)), "no building at sea")
+	check(isl.faction == null, "island starts unclaimed")
+	check(g.try_build(&"mine", me, p), "mine built")
+	check(isl.faction == me and me.island_count == 1, "building claims the island")
+	check(is_equal_approx(me.resources, 70.0), "price paid")
+	check(not g.try_build(&"mine", me, p), "no overlap")
+	check(not g.try_build(&"mine", rival, site(g, isl)), "rival can't build on my island")
+	me.resources = 10.0
+	check(not g.try_build(&"mine", me, site(g, isl)), "needs money")
+	me.resources = 1e6
+	check(g.try_build(&"refinery", me, site(g, isl)), "refinery built")
+	check(g.site_problem(&"refinery", me, site(g, isl)) == "Already built", "one refinery per island")
+	while isl.has_free_slot():
+		var s := site(g, isl)
+		check(s != Vector2.INF, "room for every slot")
+		if s == Vector2.INF or not g.try_build(&"mine", me, s):
+			break
+	check(not isl.has_free_slot(), "island fills up")
+	g.free()
+
+
+func _test_income_follows_ore_level() -> void:
+	print("income")
+	var g := new_game(3, 21)
+	var me := g.player
+	me.resources = 1e6
+	var expected := 0.0
+	for isl in g.world.islands:
+		check(g.try_build(&"mine", me, site(g, isl)), "mine on %s" % isl.display_name)
+		expected += isl.level * 0.5
+		check(is_equal_approx(me.income, expected), "income grows with ore level")
+	check(g.is_finished, "match ends when all islands are claimed")
+	var before := me.resources
+	g.simulate(1.0)
+	check(is_equal_approx(me.resources - before, expected), "income is paid per second")
+	var rich := g.world.islands[0]
+	g.try_build(&"refinery", me, site(g, rich))
+	check(is_equal_approx(me.income, expected + rich.level * 0.25), "refinery adds 50% on its island")
+	g.free()
+
+
+func _test_ai_matches() -> void:
+	print("AI matches")
+	for opponents in [1, 3, 5]:
+		for s in 3:
+			var g := new_game(opponents, 300 + s)
+			g.automate_player()
+			var t := 0.0
+			while not g.is_finished and t < 1200.0:
+				g.simulate(0.05)
+				t += 0.05
+			check(g.is_finished, "match with %d opponents finishes" % opponents)
+			for f in g.factions:
+				check(f.island_count > 0, "%s claimed something" % f.name)
+				check(f.resources >= 0.0, "no debt")
+			print("  %d opponents, seed %d: %.0f s, islands %s" % [opponents, s, t, g.factions.map(func(f: Faction) -> int: return f.island_count)])
+			g.free()

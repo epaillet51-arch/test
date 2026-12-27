@@ -43,3 +43,7 @@ The JavaScript rules and computer player live in `four_in_a_row_engine.js`, whic
 python3 -m unittest   # Python
 node --test           # JavaScript
 ```
+
+## Island Miners
+
+A separate 3D mobile game made with Godot is in [`island-miners/`](island-miners/README.md).
