@@ -13,6 +13,9 @@ func _initialize() -> void:
 	_test_vehicle_is_amphibious()
 	_test_build_rules()
 	_test_income_follows_ore_level()
+	_test_same_layout_same_world()
+	_test_replica_leaves_decisions_to_host()
+	_test_names()
 	_test_ai_matches()
 	print("FAILED: %d" % _failures if _failures else "All tests passed")
 	quit(1 if _failures else 0)
@@ -28,7 +31,8 @@ func new_game(opponents: int, s: int) -> Game:
 	var g := Game.new()
 	g.set_process(false)
 	root.add_child(g)
-	g.setup(opponents, s)
+	seed(s)
+	g.setup(Game.solo_roster(opponents), World.make_layout(s, opponents + 1), 0)
 	return g
 
 
@@ -146,7 +150,7 @@ func _test_ai_matches() -> void:
 	for opponents in [1, 3, 5]:
 		for s in 3:
 			var g := new_game(opponents, 300 + s)
-			g.automate_player()
+			g.hand_to_ai(g.player)
 			var t := 0.0
 			while not g.is_finished and t < 1200.0:
 				g.simulate(0.05)
@@ -157,3 +161,48 @@ func _test_ai_matches() -> void:
 				check(f.resources >= 0.0, "no debt")
 			print("  %d opponents, seed %d: %.0f s, islands %s" % [opponents, s, t, g.factions.map(func(f: Faction) -> int: return f.island_count)])
 			g.free()
+
+
+func _test_same_layout_same_world() -> void:
+	print("same layout, same world")
+	var layout := World.make_layout(77, 3)
+	# What a joining device gets is the layout after a trip over the network.
+	var copy: Dictionary = bytes_to_var(var_to_bytes(layout))
+	var a := World.new()
+	var b := World.new()
+	a.build(layout)
+	b.build(copy)
+	for i in 400:
+		var p := Vector2.from_angle(i * 0.7) * i * 0.6
+		check(is_equal_approx(a.height_at(p), b.height_at(p)), "equal terrain")
+	a.free()
+	b.free()
+
+
+func _test_replica_leaves_decisions_to_host() -> void:
+	print("replica")
+	var layout := World.make_layout(5, 2)
+	var g := Game.new()
+	g.set_process(false)
+	root.add_child(g)
+	g.setup([{"name": "Ann", "human": true}, {"name": "Bob", "human": true}], layout, 1, true)
+	check(g.player.name == "Bob" and g.player.is_player and not g.factions[0].is_player, "local player")
+	var asked := []
+	g.build_requested.connect(func(t: StringName, p: Vector2) -> void: asked.append([t, p]))
+	var p := site(g, g.world.islands[1])
+	g.player_build(&"mine", p)
+	check(asked.size() == 1 and g.world.islands[1].faction == null, "asks instead of building")
+	g.place_building(&"mine", g.player, p, 0.0)
+	check(g.world.islands[1].faction == g.player and g.player.income == 1.0, "shows what the host decided")
+	g.player.vehicle.set_net_target(Vector2(50, 60), 1.0, 0.0)
+	for i in 100:
+		g.simulate(0.05)
+	check(g.player.vehicle.ground_pos().distance_to(Vector2(50, 60)) < 1.0, "follows the host's position")
+	g.free()
+
+
+func _test_names() -> void:
+	print("names")
+	check(Settings.clean_name("  ") == "Player", "empty name")
+	check(Settings.clean_name("a\nb").find("\n") < 0, "no line breaks")
+	check(Settings.clean_name("x".repeat(100)).length() == Settings.MAX_NAME, "length limit")

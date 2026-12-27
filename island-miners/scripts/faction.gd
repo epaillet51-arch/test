@@ -11,7 +11,10 @@ const COLORS: Array[Color] = [
 var index: int
 var name: String
 var color: Color
+## True for the one competitor steered from this device.
 var is_player: bool
+## True for any person, on this device or another one.
+var is_human: bool
 var resources: float = 0.0
 var total_mined: float = 0.0
 ## Resources per second. Kept up to date by Game.refresh_income().
@@ -21,11 +24,12 @@ var island_count: int = 0
 var vehicle: Vehicle
 
 
-func _init(i: int) -> void:
+func _init(i: int, display_name: String, human: bool, local: bool) -> void:
 	index = i
-	name = NAMES[i]
+	name = display_name
 	color = COLORS[i]
-	is_player = i == 0
+	is_human = human
+	is_player = local
 
 
 func count_of(type: StringName) -> int:

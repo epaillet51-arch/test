@@ -18,17 +18,28 @@ var yaw := 0.0
 var speed_boost := 1.0
 var afloat := false
 
+## Where the host says this truck is. Only used on a LAN replica.
+var _net_target := Vector2.INF
+var _net_yaw := 0.0
+var _net_speed := 0.0
+
 var _normal := Vector3.UP
 var _time := 0.0
 var _wheels: Array[Node3D] = []
 var _wheel_drop := 0.0
 var _propeller: Node3D
 var _wake: CPUParticles3D
+var _engine: AudioStreamPlayer3D
+var _revs := 0.0
 
 
 func setup(f: Faction) -> void:
 	faction = f
 	_build_model()
+	_engine = Sound.make_loop_3d(&"engine")
+	add_child(_engine)
+	if f.is_human and not f.is_player:
+		_make_name_tag()
 
 
 func ground_pos() -> Vector2:
@@ -46,8 +57,33 @@ func place(p: Vector2, look_at_point: Vector2, world: World) -> void:
 	step(0.0, world, [])
 
 
+## Takes in a position report from the host.
+func set_net_target(p: Vector2, target_yaw: float, target_speed: float) -> void:
+	if _net_target == Vector2.INF or p.distance_to(ground_pos()) > 12.0:
+		position = Vector3(p.x, position.y, p.y)
+		yaw = target_yaw
+		speed = target_speed
+	_net_target = p
+	_net_yaw = target_yaw
+	_net_speed = target_speed
+
+
+## Eases towards the reported position. The local truck is corrected more
+## gently, because it reacts to its driver before the host has heard of it.
+func _follow_net(dt: float) -> void:
+	if _net_target == Vector2.INF:
+		return
+	_net_target += forward() * _net_speed * dt
+	var k := 1.0 - exp((-2.5 if faction.is_player else -8.0) * dt)
+	var p := ground_pos().lerp(_net_target, k)
+	position = Vector3(p.x, position.y, p.y)
+	yaw = lerp_angle(yaw, _net_yaw, k)
+	speed = lerpf(speed, _net_speed, k)
+
+
 func step(dt: float, world: World, others: Array[Vehicle]) -> void:
 	_time += dt
+	_follow_net(dt)
 	var p := ground_pos()
 	var fwd := forward()
 	var ground := world.height_at(p)
@@ -66,7 +102,10 @@ func step(dt: float, world: World, others: Array[Vehicle]) -> void:
 
 	ground = world.height_at(p)
 	var bob := sin(_time * 1.9) * 0.09
+	var was_afloat := afloat
 	afloat = ground < FLOAT_HEIGHT
+	if afloat and not was_afloat and dt > 0.0 and absf(speed) > 4.0:
+		Sound.play_at(self, &"splash", -4.0)
 	var y := maxf(ground, FLOAT_HEIGHT + bob)
 	var target_normal := world.normal_at(p)
 	if afloat:
@@ -109,6 +148,11 @@ func _animate(dt: float) -> void:
 		w.rotate_object_local(Vector3.RIGHT, -speed * dt / 0.6)
 	_propeller.rotate_object_local(Vector3.FORWARD, (speed * dt * 2.0) if afloat else 0.0)
 	_wake.emitting = afloat and absf(speed) > 2.0
+	# Revs follow both the pedal and the actual speed.
+	var effort := clampf(absf(speed) / LAND_SPEED * 0.75 + absf(throttle) * 0.25, 0.0, 1.0)
+	_revs = lerpf(_revs, effort, 1.0 - exp(-6.0 * dt))
+	_engine.pitch_scale = (0.7 if afloat else 0.8) + _revs * 0.9
+	_engine.volume_db = lerpf(-20.0, -9.0, _revs) - (0.0 if faction.is_player else 3.0)
 
 
 func _build_model() -> void:
@@ -144,6 +188,18 @@ func _build_model() -> void:
 	MeshKit.box(_propeller, Vector3(1.0, 0.18, 0.08), Color("d8b15a"), Vector3.ZERO)
 	MeshKit.box(_propeller, Vector3(0.18, 1.0, 0.08), Color("d8b15a"), Vector3.ZERO)
 	_build_wake()
+
+
+func _make_name_tag() -> void:
+	var l := Label3D.new()
+	l.text = faction.name
+	l.modulate = faction.color.lightened(0.35)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 48
+	l.outline_size = 14
+	l.pixel_size = 0.03
+	l.position.y = 4.6
+	add_child(l)
 
 
 func _build_wake() -> void:

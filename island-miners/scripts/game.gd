@@ -4,6 +4,10 @@ extends Node3D
 
 signal message(text: String, color: Color)
 signal finished
+## A building was placed, by anyone.
+signal built(type: StringName, faction: Faction, spot: Vector2, facing: float)
+## Replica only: the local player wants to build; the host decides.
+signal build_requested(type: StringName, spot: Vector2)
 
 const START_RESOURCES := 120.0
 const BUILD_AHEAD := 7.0
@@ -14,17 +18,25 @@ var factions: Array[Faction] = []
 var vehicles: Array[Vehicle] = []
 var player: Faction
 var is_finished := false
+## True on a device that joined someone else's LAN match. It shows what the
+## host reports instead of deciding anything itself.
+var is_replica := false
+## While true nothing moves. A LAN match waits like this until all are loaded.
+var is_waiting := false
 
 var _ais: Array[AIController] = []
 
 
 ## Builds the map and puts every competitor beside its starting island.
-func setup(opponents: int, world_seed: int) -> void:
+## Each roster entry is {"name": String, "human": bool}; `local_index` is the
+## competitor steered from this device.
+func setup(roster: Array, layout: Dictionary, local_index: int, replica := false) -> void:
+	is_replica = replica
 	world = World.new()
 	add_child(world)
-	world.generate(world_seed, opponents + 1)
-	for i in opponents + 1:
-		var f := Faction.new(i)
+	world.build(layout)
+	for i in roster.size():
+		var f := Faction.new(i, roster[i].name, roster[i].human, i == local_index)
 		f.resources = START_RESOURCES
 		factions.append(f)
 		var v := Vehicle.new()
@@ -34,14 +46,24 @@ func setup(opponents: int, world_seed: int) -> void:
 		vehicles.append(v)
 		var home := world.islands[i]
 		v.place(world.landing_spot(home), home.center, world)
-		if i > 0:
-			_ais.append(AIController.new(self, f, world_seed + i))
-	player = factions[0]
+		if not f.is_human:
+			hand_to_ai(f)
+	player = factions[local_index]
 
 
-## Hands the player's truck to an AI too. Used by the tests.
-func automate_player() -> void:
-	_ais.append(AIController.new(self, player, 12345))
+## The line-up for playing alone: you and a number of AIs.
+static func solo_roster(opponents: int) -> Array:
+	var roster := [{"name": Faction.NAMES[0], "human": true}]
+	for i in range(1, opponents + 1):
+		roster.append({"name": Faction.NAMES[i], "human": false})
+	return roster
+
+
+## An AI drives this truck from now on.
+func hand_to_ai(f: Faction) -> void:
+	f.is_human = false
+	if not is_replica:
+		_ais.append(AIController.new(self, f, randi()))
 
 
 func _process(delta: float) -> void:
@@ -54,6 +76,8 @@ func _process(delta: float) -> void:
 
 
 func simulate(dt: float) -> void:
+	if is_waiting:
+		return
 	for ai in _ais:
 		ai.step(dt)
 	for v in vehicles:
@@ -99,23 +123,42 @@ func try_build(type: StringName, f: Faction, p: Vector2) -> bool:
 	if build_problem(type, f, p) != "":
 		return false
 	f.resources -= cost_for(type, f)
+	# Turn the front towards the truck that built it.
+	var d := f.vehicle.ground_pos() - p
+	place_building(type, f, p, atan2(d.x, d.y))
+	return true
+
+
+## The build button. The host of a LAN match has the last word.
+func player_build(type: StringName, p: Vector2) -> void:
+	if is_replica:
+		build_requested.emit(type, p)
+	else:
+		try_build(type, player, p)
+
+
+## Puts the building in the world without checking rules or taking payment.
+func place_building(type: StringName, f: Faction, p: Vector2, facing: float) -> void:
 	var isl := world.island_at(p)
+	if isl == null:
+		# Terrain can differ by a hair between devices, right at the shore.
+		isl = world.island_near(p, 100.0)
 	var b := Building.new()
 	b.setup(type, f, isl)
 	b.position = Vector3(p.x, world.height_at(p), p.y)
-	# Turn the front towards the truck that built it.
-	var d := f.vehicle.ground_pos() - p
-	b.rotation.y = atan2(d.x, d.y)
+	b.rotation.y = facing
 	add_child(b)
+	Sound.play_at(b, &"build", 2.0)
 	isl.clear_props(p, Building.RADIUS + 1.6)
 	isl.buildings.append(b)
 	f.building_counts[type] = f.count_of(type) + 1
 	if isl.faction == null:
 		isl.claim(f)
+		Sound.play(&"claim" if f.is_player else &"rival_claim", -6.0 if f.is_player else -14.0)
 		message.emit("%s claimed %s" % [f.name, isl.display_name], f.color)
 	refresh_income(f)
+	built.emit(type, f, p, facing)
 	_check_finished()
-	return true
 
 
 ## A random valid building place on the island, or Vector2.INF if none is found.

@@ -7,6 +7,8 @@ const CAMERA_HEIGHT := 9.5
 var game: Game
 var hud: Hud
 var start_screen: StartScreen
+var lobby: LobbyScreen
+var lan: LanSession
 
 var _camera: Camera3D
 var _marker: MeshInstance3D
@@ -20,6 +22,13 @@ var _menu_angle := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.load_all()
+	lan = LanSession.new()
+	lan.name = "Lan"
+	lan.match_ready.connect(_start_lan_match)
+	lan.ended.connect(_on_lan_ended)
+	add_child(lan)
+	add_child(Sound.make_loop(&"sea", -20.0))
 	_make_environment()
 	_camera = Camera3D.new()
 	_camera.far = 1200.0
@@ -30,20 +39,52 @@ func _ready() -> void:
 
 
 func show_start_screen() -> void:
-	_clear()
-	# A match without anyone in it serves as the backdrop.
-	_new_game(0)
-	game.vehicles[0].visible = false
+	lan.close()
+	_show_backdrop()
 	start_screen = StartScreen.new()
 	start_screen.setup(_last_opponents)
 	start_screen.start_requested.connect(start_match)
+	start_screen.create_requested.connect(_open_lobby.bind(true))
+	start_screen.join_requested.connect(_open_lobby.bind(false))
 	add_child(start_screen)
+
+
+func _open_lobby(as_host: bool) -> void:
+	_last_opponents = start_screen.opponents
+	start_screen.queue_free()
+	start_screen = null
+	lobby = LobbyScreen.new()
+	lobby.setup(lan, as_host)
+	lobby.closed.connect(show_start_screen)
+	add_child(lobby)
+
+
+## An empty match, seen from above, behind the menus.
+func _show_backdrop() -> void:
+	if game and hud == null:
+		_clear_screens()
+		return
+	_clear()
+	_new_game(Game.solo_roster(0), World.make_layout(randi(), 1), 0)
+	game.vehicles[0].visible = false
+	game.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func start_match(opponents: int) -> void:
 	_last_opponents = opponents
 	_clear()
-	_new_game(opponents)
+	_new_game(Game.solo_roster(opponents), World.make_layout(randi(), opponents + 1), 0)
+	_begin()
+
+
+func _start_lan_match(config: Dictionary) -> void:
+	_clear()
+	_new_game(config.roster, config.layout, config.you, not lan.is_host)
+	lan.attach(game)
+	_begin()
+
+
+func _begin() -> void:
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.setup(game)
@@ -58,7 +99,11 @@ func start_match(opponents: int) -> void:
 
 func pause() -> void:
 	if hud and _dialog == null:
-		_open_dialog("Paused", [], {&"resume": "Resume", &"menu": "Main menu"})
+		var in_lan := lan.is_active()
+		var rows := []
+		if in_lan:
+			rows.append(["You are the host: leaving ends the game for everyone" if lan.is_host else "The game goes on for the others", UIKit.MUTED])
+		_open_dialog("Menu" if in_lan else "Paused", rows, {&"resume": "Resume", &"menu": "Leave game" if in_lan else "Main menu"}, true)
 
 
 func _process(delta: float) -> void:
@@ -71,8 +116,10 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	var v := game.player.vehicle
-	v.throttle = clampf(hud.stick.y + _axis(KEY_W, KEY_UP) - _axis(KEY_S, KEY_DOWN), -1, 1)
-	v.steer = clampf(hud.stick.x + _axis(KEY_D, KEY_RIGHT) - _axis(KEY_A, KEY_LEFT), -1, 1)
+	# A LAN match keeps running behind a dialog, but the truck then stands still.
+	var driving := _dialog == null
+	v.throttle = clampf(hud.stick.y + _axis(KEY_W, KEY_UP) - _axis(KEY_S, KEY_DOWN), -1, 1) if driving else 0.0
+	v.steer = clampf(hud.stick.x + _axis(KEY_D, KEY_RIGHT) - _axis(KEY_A, KEY_LEFT), -1, 1) if driving else 0.0
 	# Let the camera swing back behind the truck once you drive on.
 	_look_idle += delta
 	if _look_idle > 1.2 and absf(v.speed) > 3.0:
@@ -86,7 +133,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_go_back()
 		NOTIFICATION_APPLICATION_PAUSED:
-			pause()
+			if lan and not lan.is_active():
+				pause()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -96,10 +144,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Android back button / Esc.
 func _go_back() -> void:
-	if hud == null:
-		get_tree().quit()
+	if lobby:
+		show_start_screen()
 	elif _dialog:
-		_on_dialog_chosen(&"resume")
+		_on_dialog_chosen(_dialog.back_choice)
+	elif hud == null:
+		get_tree().quit()
 	else:
 		pause()
 
@@ -108,22 +158,30 @@ func _axis(a: Key, b: Key) -> float:
 	return 1.0 if Input.is_key_pressed(a) or Input.is_key_pressed(b) else 0.0
 
 
-func _new_game(opponents: int) -> void:
+func _new_game(roster: Array, layout: Dictionary, local_index: int, replica := false) -> void:
 	game = Game.new()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
-	game.setup(opponents, randi())
+	game.setup(roster, layout, local_index, replica)
 
 
 func _clear() -> void:
 	get_tree().paused = false
 	_marker.visible = false
-	for n: Node in [game, hud, start_screen, _dialog]:
+	_clear_screens()
+	for n: Node in [game, hud]:
 		if n:
 			n.queue_free()
 	game = null
 	hud = null
+
+
+func _clear_screens() -> void:
+	for n: Node in [start_screen, lobby, _dialog]:
+		if n:
+			n.queue_free()
 	start_screen = null
+	lobby = null
 	_dialog = null
 
 
@@ -136,14 +194,30 @@ func _on_finished() -> void:
 	var title := "You win!" if won else "%s wins" % game.ranking()[0].name
 	if game.factions.size() == 1:
 		title = "Every island is yours!"
+	Sound.play(&"win" if won else &"lose", -4.0)
+	if _dialog:
+		_dialog.queue_free()
+		_dialog = null
 	_open_dialog(title, rows, {&"menu": "Main menu", &"resume": "Keep building"})
 
 
-func _open_dialog(title: String, rows: Array, options: Dictionary) -> void:
+## The LAN session is gone: refused, unreachable, or the host left.
+func _on_lan_ended(reason: String) -> void:
+	if lobby:
+		lobby.show_problem(reason)
+	elif hud:
+		if _dialog:
+			_dialog.queue_free()
+			_dialog = null
+		_open_dialog("Game ended", [[reason, UIKit.TEXT]], {&"menu": "Main menu"})
+
+
+func _open_dialog(title: String, rows: Array, options: Dictionary, sound_switch := false) -> void:
 	hud.release_touches()
-	get_tree().paused = true
+	hud.set_process_input(false)
+	get_tree().paused = not lan.is_active()
 	_dialog = Dialog.new()
-	_dialog.setup(title, rows, options)
+	_dialog.setup(title, rows, options, sound_switch)
 	_dialog.chosen.connect(_on_dialog_chosen)
 	add_child(_dialog)
 
@@ -154,6 +228,7 @@ func _on_dialog_chosen(id: StringName) -> void:
 		return
 	_dialog.queue_free()
 	_dialog = null
+	hud.set_process_input(true)
 	get_tree().paused = false
 
 

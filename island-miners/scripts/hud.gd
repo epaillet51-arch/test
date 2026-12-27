@@ -137,9 +137,10 @@ func _build(type: StringName) -> void:
 	var spot := game.build_spot(game.player)
 	var problem := game.build_problem(type, game.player, spot)
 	if problem != "":
+		Sound.play(&"denied", -8.0)
 		_show_message(problem, UIKit.TEXT)
 		return
-	game.try_build(type, game.player, spot)
+	game.player_build(type, spot)
 
 
 func _show_message(text: String, color: Color) -> void:
@@ -149,6 +150,10 @@ func _show_message(text: String, color: Color) -> void:
 
 
 func _update_island_info() -> void:
+	if game.is_waiting:
+		_island.text = "Get ready"
+		_island_detail.text = "Waiting for all players"
+		return
 	var p := game.player.vehicle.ground_pos()
 	var isl := game.world.island_near(p, 14.0)
 	if isl == null:
@@ -185,7 +190,8 @@ func _update_standings() -> void:
 	var rank := game.ranking()
 	for i in rank.size():
 		var l: Label = _standings.get_child(i)
-		l.text = "%s  %d" % [rank[i].name, rank[i].island_count]
+		var me := " (you)" if rank[i].is_player and rank[i].name != Faction.NAMES[0] else ""
+		l.text = "%s%s  %d" % [rank[i].name, me, rank[i].island_count]
 		l.add_theme_color_override("font_color", rank[i].color.lightened(0.35))
 
 
@@ -240,7 +246,9 @@ func _make_right_column() -> void:
 	pause.custom_minimum_size = Vector2(84, 84)
 	pause.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row.add_child(pause)
-	_touchables[pause] = func() -> void: pause_requested.emit()
+	_touchables[pause] = func() -> void:
+		Sound.play(&"click", -8.0)
+		pause_requested.emit()
 	var col := VBoxContainer.new()
 	row.add_child(col)
 	var map := Minimap.new()

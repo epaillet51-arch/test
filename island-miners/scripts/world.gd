@@ -1,6 +1,6 @@
 class_name World
 extends Node3D
-## Generates the archipelago and answers terrain questions about it.
+## Lays out and builds the archipelago and answers terrain questions about it.
 
 const SEA_FLOOR := Island.SEA_FLOOR
 const MAP_RESOLUTION := 384
@@ -11,32 +11,62 @@ var bounds: float = 0.0
 ## The first islands in the list are the competitors' starting islands.
 var start_count: int = 0
 
-var _rng := RandomNumberGenerator.new()
-
 
 static func island_total(competitors: int) -> int:
 	return 6 + 3 * competitors
 
 
-func generate(world_seed: int, competitors: int) -> void:
-	_rng.seed = world_seed
-	start_count = competitors
+## Decides where the islands go. The result holds only plain values, so a LAN
+## host can send it to the other players: {"bounds", "starts", "islands"}, with
+## each island as [center, radius, ore level, terrain seed].
+static func make_layout(world_seed: int, competitors: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed
 	var total := island_total(competitors)
-	bounds = 75.0 * sqrt(total)
+	var layout := {"bounds": 75.0 * sqrt(total), "starts": competitors, "islands": []}
 
 	# Equal starting islands, evenly spread on a circle.
-	var spin := _rng.randf() * TAU
+	var spin := rng.randf() * TAU
 	for i in competitors:
-		var c := Vector2.from_angle(spin + TAU * i / competitors) * bounds * 0.62
-		_add_island(c, 28.0, 2)
+		var c := Vector2.from_angle(spin + TAU * i / competitors) * float(layout.bounds) * 0.62
+		layout.islands.append([c, 28.0, 2, rng.randi()])
 
 	# One rich island for certain, then a random mix that leans towards poor.
 	var levels: Array[int] = [5]
 	while levels.size() < total - competitors:
-		levels.append(_rng.rand_weighted(PackedFloat32Array([30, 26, 20, 14, 10])) + 1)
+		levels.append(rng.rand_weighted(PackedFloat32Array([30, 26, 20, 14, 10])) + 1)
 	for lvl in levels:
-		_add_island_somewhere(lvl)
+		_place_somewhere(layout, lvl, rng)
+	return layout
 
+
+static func _place_somewhere(layout: Dictionary, lvl: int, rng: RandomNumberGenerator) -> void:
+	var r := rng.randf_range(24.0, 38.0)
+	while true:
+		for attempt in 60:
+			var c := Vector2.from_angle(rng.randf() * TAU) * float(layout.bounds) * sqrt(rng.randf())
+			if _is_clear(layout, c, r):
+				layout.islands.append([c, r, lvl, rng.randi()])
+				return
+		# Too crowded: widen the map a little and try again.
+		layout.bounds *= 1.06
+
+
+static func _is_clear(layout: Dictionary, c: Vector2, r: float) -> bool:
+	for isl: Array in layout.islands:
+		if c.distance_to(isl[0]) < (r + float(isl[1])) * 1.3 + 22.0:
+			return false
+	return true
+
+
+func build(layout: Dictionary) -> void:
+	bounds = layout.bounds
+	start_count = layout.starts
+	for data: Array in layout.islands:
+		var isl := Island.new()
+		isl.setup(islands.size(), data[0], data[1], data[2], data[3])
+		add_child(isl)
+		islands.append(isl)
 	_make_water()
 
 
@@ -82,32 +112,6 @@ func landing_spot(isl: Island) -> Vector2:
 	while height_at(p) > 0.4 and p.distance_to(isl.center) < isl.radius * 1.7:
 		p += dir
 	return p
-
-
-func _add_island_somewhere(lvl: int) -> void:
-	var r := _rng.randf_range(24.0, 38.0)
-	while true:
-		for attempt in 60:
-			var c := Vector2.from_angle(_rng.randf() * TAU) * bounds * sqrt(_rng.randf())
-			if _is_clear(c, r):
-				_add_island(c, r, lvl)
-				return
-		# Too crowded: widen the map a little and try again.
-		bounds *= 1.06
-
-
-func _is_clear(c: Vector2, r: float) -> bool:
-	for isl in islands:
-		if c.distance_to(isl.center) < (r + isl.radius) * 1.3 + 22.0:
-			return false
-	return true
-
-
-func _add_island(c: Vector2, r: float, lvl: int) -> void:
-	var isl := Island.new()
-	isl.setup(islands.size(), c, r, lvl, _rng)
-	add_child(isl)
-	islands.append(isl)
 
 
 func _make_water() -> void:

@@ -33,7 +33,11 @@ var _flag: Node3D
 var _props: Array[MultiMeshInstance3D] = []
 
 
-func setup(i: int, c: Vector2, r: float, lvl: int, rng: RandomNumberGenerator) -> void:
+## `terrain_seed` alone decides the hills and trees, so every device in a LAN
+## match grows the same island.
+func setup(i: int, c: Vector2, r: float, lvl: int, terrain_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = terrain_seed
 	display_name = NAMES[i % NAMES.size()]
 	center = c
 	radius = r

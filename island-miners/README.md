@@ -2,7 +2,7 @@
 
 A 3D game for Android made with Godot 4.7 (GDScript, Mobile renderer). Drive an
 amphibious truck between islands, claim them and mine their ore, against 0 to 5
-AI opponents.
+AI opponents, or against friends on the same Wi-Fi network.
 
 ## How it plays
 
@@ -20,6 +20,22 @@ AI opponents.
 | Mine | 50 | 0.5 ore per second × the island's ore level |
 | Refinery | 160 | +50% output for all mines on that island, one per island |
 | Workshop | 200 | +12% truck speed, one per island, up to +60% in total |
+
+## Playing together (LAN)
+
+1. Everyone connects to the same Wi-Fi network, or to one phone's hotspot.
+2. One player chooses **Create LAN game** and sets the number of players (2 to 6).
+3. The others choose **Join LAN game** and tap the game in the list. If it isn't
+   listed, type the address shown on the creator's screen.
+4. The creator taps **Start game**. AIs fill the spots that are still open.
+
+The creator's phone runs the match, so keep the game open on it: when the creator
+leaves, the match ends for everyone. When someone else leaves, an AI takes over.
+Nobody can join after the start. All devices need the same game version.
+
+If phones can't find or reach each other, the network probably blocks traffic
+between its devices, as guest and public Wi-Fi often does. A hotspot solves that.
+The game uses UDP ports 24640 (match) and 24641 (finding games).
 
 ## Controls
 
@@ -43,8 +59,10 @@ mine can be built there.
    then use Project > Export > Android, or:
    `mkdir -p build && godot --headless --export-debug Android build/island-miners.apk`
 
-Tests: `godot --headless --import`, then
-`godot --headless --script tests/run_tests.gd`
+Tests, after `godot --headless --import`:
+
+- `godot --headless --script tests/run_tests.gd` checks rules, maps and AI.
+- `tests/run_lan_test.sh` plays a LAN match between four game processes.
 
 ## Where things are
 
@@ -53,4 +71,6 @@ Tests: `godot --headless --import`, then
 - `scripts/game.gd`: match rules and economy.
 - `scripts/world.gd`, `scripts/island.gd`: map generation.
 - `scripts/vehicle.gd`, `scripts/ai_controller.gd`: the truck and the AI drivers.
+- `scripts/lan_session.gd`, `scripts/lobby_screen.gd`: LAN multiplayer.
+- `scripts/sound.gd`: plays the sounds, which `tools/make_sounds.py` generates.
 - `scripts/hud.gd`, `scripts/start_screen.gd`: interface and touch input.
