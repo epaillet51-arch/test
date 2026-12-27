@@ -4,6 +4,8 @@ extends Node3D
 
 signal message(text: String, color: Color)
 signal finished
+signal fired(gun: Building, target: Building)
+signal health_changed(building: Building)
 ## A building was placed, by anyone.
 signal built(type: StringName, faction: Faction, spot: Vector2, facing: float)
 ## Replica only: the local player wants to build; the host decides.
@@ -11,6 +13,10 @@ signal build_requested(type: StringName, spot: Vector2)
 
 const START_RESOURCES := 120.0
 const BUILD_AHEAD := 7.0
+## Ore per second for someone without a mine who can't afford one, so nobody
+## who gets bombed off the map is out for good.
+const RELIEF := 2.0
+const WARNING_INTERVAL := 12.0
 const MAX_STEP := 0.05
 
 var world: World
@@ -24,7 +30,13 @@ var is_replica := false
 ## While true nothing moves. A LAN match waits like this until all are loaded.
 var is_waiting := false
 
+## Every standing building by its id.
+var buildings: Dictionary[int, Building] = {}
+
 var _ais: Array[AIController] = []
+var _next_id := 1
+var _shells: Array[Shell] = []
+var _warning_left := 0.0
 
 
 ## Builds the map and puts every competitor beside its starting island.
@@ -83,8 +95,101 @@ func simulate(dt: float) -> void:
 	for v in vehicles:
 		v.step(dt, world, vehicles)
 	for f in factions:
-		f.resources += f.income * dt
+		f.resources += current_income(f) * dt
 		f.total_mined += f.income * dt
+	_warning_left -= dt
+	_step_shells(dt)
+	if not is_replica:
+		_step_artillery(dt)
+
+
+func current_income(f: Faction) -> float:
+	if f.count_of(BuildingTypes.MINE) == 0 and f.resources < cost_for(BuildingTypes.MINE, f):
+		return f.income + RELIEF
+	return f.income
+
+
+## Rival buildings that a gun of this faction could hit from this island.
+func targets_from(isl: Island, f: Faction) -> Array[Building]:
+	var out: Array[Building] = []
+	for other in isl.neighbours:
+		if other.faction != f:
+			out.append_array(other.buildings)
+	return out
+
+
+func _step_artillery(dt: float) -> void:
+	for gun: Building in buildings.values():
+		if gun.type != BuildingTypes.ARTILLERY:
+			continue
+		gun.reload_left -= dt
+		if gun.reload_left > 0.0:
+			continue
+		var target := _pick_target(gun)
+		if target:
+			gun.reload_left = float(BuildingTypes.DATA[gun.type].reload)
+			fire(gun, target)
+
+
+## Other guns first, then whatever is closest.
+func _pick_target(gun: Building) -> Building:
+	var best: Building = null
+	var best_score := INF
+	for b in targets_from(gun.island, gun.faction):
+		var score := b.ground_pos().distance_to(gun.ground_pos())
+		if b.type != BuildingTypes.ARTILLERY:
+			score += 1000.0
+		if score < best_score:
+			best_score = score
+			best = b
+	return best
+
+
+## Launches a shell. On a replica it is only for show.
+func fire(gun: Building, target: Building) -> void:
+	gun.aim_at(target.ground_pos())
+	Sound.play_at(gun, &"cannon", 2.0)
+	var s := Shell.new()
+	s.setup(gun.position + Vector3(0, 5, 0), target.position + Vector3(0, 1.5, 0), target.id)
+	add_child(s)
+	_shells.append(s)
+	fired.emit(gun, target)
+	if target.faction == player and _warning_left <= 0.0:
+		_warning_left = WARNING_INTERVAL
+		message.emit("%s is shelling %s" % [gun.faction.name, target.island.display_name], gun.faction.color)
+
+
+func _step_shells(dt: float) -> void:
+	for s: Shell in _shells.duplicate():
+		if not s.step(dt):
+			continue
+		_shells.erase(s)
+		Explosion.spawn(self, s.position, 1.0)
+		s.queue_free()
+		var target: Building = buildings.get(s.target_id)
+		if target and not is_replica:
+			set_health(target, target.health - float(BuildingTypes.DATA[BuildingTypes.ARTILLERY].damage))
+
+
+## At zero the building is destroyed; an island without buildings is neutral.
+func set_health(b: Building, value: float) -> void:
+	b.set_health(value)
+	health_changed.emit(b)
+	if value > 0.0:
+		return
+	var f := b.faction
+	var isl := b.island
+	buildings.erase(b.id)
+	isl.buildings.erase(b)
+	f.building_counts[b.type] = f.count_of(b.type) - 1
+	Explosion.spawn(self, b.position + Vector3(0, 2, 0), 2.2)
+	b.queue_free()
+	if isl.buildings.is_empty():
+		isl.make_neutral()
+		message.emit("%s is neutral again" % isl.display_name, UIKit.TEXT)
+	elif f == player:
+		message.emit("%s lost on %s" % [BuildingTypes.display_name(b.type), isl.display_name], UIKit.TEXT)
+	refresh_income(f)
 
 
 func cost_for(type: StringName, f: Faction) -> float:
@@ -145,6 +250,9 @@ func place_building(type: StringName, f: Faction, p: Vector2, facing: float) -> 
 		isl = world.island_near(p, 100.0)
 	var b := Building.new()
 	b.setup(type, f, isl)
+	b.id = _next_id
+	_next_id += 1
+	buildings[b.id] = b
 	b.position = Vector3(p.x, world.height_at(p), p.y)
 	b.rotation.y = facing
 	add_child(b)

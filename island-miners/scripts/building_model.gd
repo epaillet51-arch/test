@@ -19,6 +19,8 @@ static func build(parent: Node3D, type: StringName, color: Color) -> Node3D:
 			_refinery(parent, color)
 		BuildingTypes.WORKSHOP:
 			_workshop(parent, color)
+		BuildingTypes.ARTILLERY:
+			_artillery(parent, color)
 	return null
 
 
@@ -57,3 +59,18 @@ static func _workshop(p: Node3D, color: Color) -> void:
 	MeshKit.box(p, Vector3(2.2, 1.8, 0.2), DARK, Vector3(0, 1.2, 1.7))
 	MeshKit.cylinder(p, 0.12, 0.12, 5.5, STEEL, Vector3(2.3, 3.0, -1.3))
 	MeshKit.box(p, Vector3(3.2, 0.22, 0.22), STEEL, Vector3(1.2, 5.6, -1.3))
+
+
+static func _artillery(p: Node3D, color: Color) -> void:
+	MeshKit.cylinder(p, 2.5, 2.3, 1.2, STEEL, Vector3(0, 0.8, 0), Vector3.ZERO, 8)
+	for i in 6:
+		var a := TAU * i / 6.0
+		MeshKit.box(p, Vector3(1.3, 0.7, 0.6), Color("b59a6a"), Vector3(sin(a) * 2.6, 0.6, cos(a) * 2.6), Vector3(0, rad_to_deg(a), 0))
+	# Building turns this part towards its target. The gun points along -Z.
+	var turret := Node3D.new()
+	turret.name = "Turret"
+	turret.position.y = 1.4
+	p.add_child(turret)
+	MeshKit.box(turret, Vector3(2.2, 1.3, 2.4), color, Vector3(0, 0.65, 0.2))
+	MeshKit.cylinder(turret, 0.32, 0.24, 4.6, DARK, Vector3(0, 2.0, -2.0), Vector3(-50, 0, 0), 8)
+	MeshKit.cylinder(turret, 0.36, 0.36, 0.6, STEEL, Vector3(0, 3.35, -3.6), Vector3(-50, 0, 0), 8)

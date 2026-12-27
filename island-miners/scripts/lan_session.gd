@@ -15,7 +15,7 @@ signal ended(reason: String)
 const PORT := 24640
 const DISCOVERY_PORT := 24641
 ## Raise this when devices with the old version could no longer play along.
-const PROTOCOL := 1
+const PROTOCOL := 2
 const QUERY := "island-miners?"
 const REPLY := "island-miners!"
 const MIN_PLAYERS := 2
@@ -333,6 +333,8 @@ func attach(g: Game) -> void:
 	game.is_waiting = true
 	if is_host:
 		game.built.connect(_on_built)
+		game.fired.connect(_on_fired)
+		game.health_changed.connect(_on_health_changed)
 	else:
 		game.build_requested.connect(func(type: StringName, spot: Vector2) -> void:
 			_request_build.rpc_id(1, type, spot))
@@ -433,6 +435,30 @@ func _on_built(type: StringName, f: Faction, spot: Vector2, facing: float) -> vo
 func _built(type: StringName, faction_index: int, spot: Vector2, facing: float) -> void:
 	if game:
 		game.place_building(type, game.factions[faction_index], spot, facing)
+
+
+func _on_fired(gun: Building, target: Building) -> void:
+	for id in _peers:
+		if id > 1:
+			_fired.rpc_id(id, gun.id, target.id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _fired(gun_id: int, target_id: int) -> void:
+	if game and game.buildings.has(gun_id) and game.buildings.has(target_id):
+		game.fire(game.buildings[gun_id], game.buildings[target_id])
+
+
+func _on_health_changed(b: Building) -> void:
+	for id in _peers:
+		if id > 1:
+			_health.rpc_id(id, b.id, b.health)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _health(building_id: int, value: float) -> void:
+	if game and game.buildings.has(building_id):
+		game.set_health(game.buildings[building_id], value)
 
 
 @rpc("authority", "call_remote", "reliable")

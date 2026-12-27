@@ -93,6 +93,17 @@ func ann() -> void:
 	await until(func() -> bool: return g.factions.all(func(f: Faction) -> bool: return f.is_human == (f.name in ["ann", "bob"])), "AI takes over from the one who left", 25.0)
 	await until(func() -> bool: return g.factions[3].island_count > 0 and g.factions[1].island_count > 0, "AI and guest both claimed", 25.0)
 	await until(func() -> bool: return marked("bob_drove"), "guest drove", 25.0)
+	# Bomb the guest off their first island.
+	var gun_isl: Island = g.world.islands[0]
+	g.factions[0].resources = 1000.0
+	var rng := RandomNumberGenerator.new()
+	check(g.try_build(&"artillery", g.factions[0], g.find_site(gun_isl, rng)), "artillery built")
+	var victim: Island = g.buildings.values().filter(func(b: Building) -> bool: return b.faction == g.factions[1])[0].island
+	for b in victim.buildings.duplicate():
+		g.fire(gun_isl.buildings[-1], b)
+		g.set_health(b, 40.0)
+		g.set_health(b, 0.0)
+	check(victim.faction == null, "bombed island is neutral")
 	# Freeze the match and compare what both screens show.
 	for i in g.factions.size():
 		g.vehicles[i].throttle = 0.0
@@ -128,9 +139,12 @@ func bob() -> void:
 	check(g.player.resources < 100.0 or g.player.income > 0.0, "paid")
 	await wait(4.0)
 	main.hud.stick = Vector2.ZERO
+	var shots := []
+	g.fired.connect(func(_a: Building, _b: Building) -> void: shots.append(1))
 	mark("bob_drove")
 	await until(func() -> bool: return marked("state"), "host state")
 	var host: Array = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("state")))
+	check(not shots.is_empty(), "sees the shelling")
 	# Same detour through JSON, which turns whole numbers into floats.
 	var here: Array = JSON.parse_string(JSON.stringify(summary()))
 	for i in here.size():

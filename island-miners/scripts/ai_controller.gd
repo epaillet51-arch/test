@@ -79,10 +79,14 @@ func _value_of(type: StringName, isl: Island) -> float:
 			gain = isl.output() / isl.boost() * float(data.island_boost)
 		BuildingTypes.WORKSHOP:
 			gain = 0.8 if isl.faction == _me and _me.count_of(type) < 2 else 0.0
+		BuildingTypes.ARTILLERY:
+			# Only worth it with an economy behind it and somebody to shoot at.
+			if _me.count_of(BuildingTypes.MINE) >= 3 and _me.count_of(type) < 3:
+				gain = 0.7 * mini(_game.targets_from(isl, _me).size(), 5)
 	var missing := _game.cost_for(type, _me) - _me.resources
 	var wait := 0.0
 	if missing > 0.0:
-		wait = missing / _me.income if _me.income > 0.0 else 9999.0
+		wait = missing / maxf(_game.current_income(_me), 0.1)
 	var travel := _me.vehicle.ground_pos().distance_to(isl.center) / Vehicle.WATER_SPEED
 	return gain / (maxf(wait, travel) + 6.0)
 

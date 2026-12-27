@@ -16,6 +16,15 @@ func _draw() -> void:
 	var k := (size.x * 0.5 - 6.0) / (game.world.bounds + 45.0)
 	var mid := size * 0.5
 	var font := get_theme_default_font()
+	# Lines to the neighbours that your guns reach, and to those of the island
+	# you are at, to show what a gun there would reach.
+	var here := game.world.island_near(game.player.vehicle.ground_pos(), 14.0)
+	for isl in game.world.islands:
+		var armed := isl.faction == game.player and isl.count_of(BuildingTypes.ARTILLERY) > 0
+		if armed or isl == here:
+			var ink := Color(game.player.color.lightened(0.4), 0.9) if armed else Color(1, 1, 1, 0.3)
+			for other in isl.neighbours:
+				draw_line(mid + isl.center * k, mid + other.center * k, ink, 2.0, true)
 	for isl in game.world.islands:
 		var p := mid + isl.center * k
 		var r := maxf(isl.radius * k * 1.15, 8.0)

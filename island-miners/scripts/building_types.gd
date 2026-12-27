@@ -6,13 +6,17 @@ class_name BuildingTypes
 ##   ore_per_level  resources/s produced, multiplied by the island's ore level
 ##   island_boost   fraction added to the output of all mines on the island
 ##   speed_boost    fraction added to the owner's vehicle speed
+##   damage         shells rival buildings on neighbouring islands, taking this
+##                  much health per hit (out of Building.MAX_HEALTH), with
+##   reload         seconds between shots
 ##   max_per_island limit per island (absent = only limited by island space)
 
 const MINE := &"mine"
 const REFINERY := &"refinery"
 const WORKSHOP := &"workshop"
+const ARTILLERY := &"artillery"
 
-const ORDER: Array[StringName] = [MINE, REFINERY, WORKSHOP]
+const ORDER: Array[StringName] = [MINE, REFINERY, WORKSHOP, ARTILLERY]
 
 const DATA: Dictionary[StringName, Dictionary] = {
 	MINE: {
@@ -33,6 +37,14 @@ const DATA: Dictionary[StringName, Dictionary] = {
 		"cost": 200.0,
 		"cost_growth": 1.6,
 		"speed_boost": 0.12,
+		"max_per_island": 1,
+	},
+	ARTILLERY: {
+		"name": "Artillery",
+		"cost": 220.0,
+		"cost_growth": 1.35,
+		"damage": 20.0,
+		"reload": 6.0,
 		"max_per_island": 1,
 	},
 }

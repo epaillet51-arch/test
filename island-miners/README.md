@@ -12,6 +12,12 @@ AI opponents, or against friends on the same Wi-Fi network.
   richer islands have more yellow crystals.
 - The first building on an island claims it. Only its owner can build there.
 - Prices go up with each building of the same type you own.
+- Artillery fires by itself, every 6 seconds: at rival guns first, then at the
+  nearest rival building. Five hits destroy a building.
+- Islands are neighbours when no other island lies between them. The minimap
+  draws lines to the neighbours of the island you are at and of your gun islands.
+- An island that loses all its buildings is neutral again, and anyone can claim it.
+- Without a mine or the ore to buy one, you get 2 ore per second until you can.
 - When every island is claimed, the competitor with the most islands wins (ore
   mined breaks a tie). You can keep building afterwards.
 
@@ -20,6 +26,7 @@ AI opponents, or against friends on the same Wi-Fi network.
 | Mine | 50 | 0.5 ore per second × the island's ore level |
 | Refinery | 160 | +50% output for all mines on that island, one per island |
 | Workshop | 200 | +12% truck speed, one per island, up to +60% in total |
+| Artillery | 220 | Shells rival buildings on neighbouring islands, one per island |
 
 ## Playing together (LAN)
 
@@ -43,7 +50,7 @@ The game uses UDP ports 24640 (match) and 24641 (finding games).
 | --- | --- | --- |
 | Drive | Drag on the left half of the screen | WASD or arrows |
 | Look around | Drag on the right half | Drag with the mouse |
-| Build | Buttons at the bottom right | 1, 2, 3 |
+| Build | Buttons at the bottom right | 1, 2, 3, 4 |
 | Pause | II button or Android back | Esc |
 
 The ring in front of the truck shows where a building goes. It is green when a

@@ -24,6 +24,8 @@ var level: int
 var slots: int
 var faction: Faction = null
 var buildings: Array[Building] = []
+## Islands with no other island in between. Artillery reaches only these.
+var neighbours: Array[Island] = []
 
 var _n: int
 var _origin: Vector2
@@ -114,6 +116,15 @@ func claim(f: Faction) -> void:
 	add_child(_flag)
 	MeshKit.cylinder(_flag, 0.14, 0.1, 10.0, Color("e8e4da"), Vector3(0, 5, 0))
 	MeshKit.box(_flag, Vector3(3.6, 2.0, 0.12), f.color, Vector3(1.9, 8.8, 0))
+
+
+## Everything on the island is gone: anyone may claim it again.
+func make_neutral() -> void:
+	faction.island_count -= 1
+	faction = null
+	_show_unclaimed()
+	_flag.queue_free()
+	_flag = null
 
 
 ## Removes trees and crystals that stand where a building goes.
@@ -247,7 +258,7 @@ func _multimesh(mesh: Mesh, color: Color, places: Array[Transform3D], offset: Ve
 
 func _make_label() -> void:
 	_label = Label3D.new()
-	_label.text = "%s\nUnclaimed  ·  Ore %d" % [display_name, level]
+	_show_unclaimed()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 64
 	_label.outline_size = 18
@@ -262,3 +273,8 @@ func _peak() -> Vector2:
 		if _heights[i] > _heights[best]:
 			best = i
 	return _origin + Vector2(best % _n, floori(best / float(_n))) * CELL
+
+
+func _show_unclaimed() -> void:
+	_label.text = "%s\nUnclaimed  ·  Ore %d" % [display_name, level]
+	_label.modulate = Color.WHITE

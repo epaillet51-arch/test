@@ -64,7 +64,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var p := game.player
 	_ore.text = "%d ore" % int(p.resources)
-	_income.text = "+%.1f per second" % p.income
+	_income.text = "+%.1f per second" % game.current_income(p)
 	_update_island_info()
 	_update_build_buttons()
 	_update_standings()
@@ -179,6 +179,9 @@ func _update_build_buttons() -> void:
 
 func _effect(type: StringName, isl: Island) -> String:
 	var d := BuildingTypes.DATA[type]
+	if d.has("damage"):
+		var n := game.targets_from(isl, game.player).size()
+		return "%d %s nearby" % [n, "target" if n == 1 else "targets"]
 	if d.has("ore_per_level"):
 		return "+%.1f per second" % isl.mine_rate()
 	if d.has("island_boost"):
@@ -272,9 +275,9 @@ func _make_build_buttons() -> void:
 	_margin.add_child(row)
 	for type in BuildingTypes.ORDER:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(212, 124)
+		b.custom_minimum_size = Vector2(196, 124)
 		b.clip_text = true
-		b.add_theme_font_size_override("font_size", 21)
+		b.add_theme_font_size_override("font_size", 19)
 		b.add_theme_color_override("font_disabled_color", UIKit.MUTED)
 		row.add_child(b)
 		_build_buttons[type] = b

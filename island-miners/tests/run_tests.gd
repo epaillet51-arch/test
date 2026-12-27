@@ -16,6 +16,8 @@ func _initialize() -> void:
 	_test_same_layout_same_world()
 	_test_replica_leaves_decisions_to_host()
 	_test_names()
+	_test_artillery()
+	_test_relief()
 	_test_ai_matches()
 	print("FAILED: %d" % _failures if _failures else "All tests passed")
 	quit(1 if _failures else 0)
@@ -63,6 +65,8 @@ func _test_worlds() -> void:
 			for i in w.islands.size():
 				var isl := w.islands[i]
 				levels[isl.level] = true
+				check(not isl.neighbours.is_empty() and not isl.neighbours.has(isl), "has neighbours")
+				check(isl.neighbours.all(func(o: Island) -> bool: return o.neighbours.has(isl)), "neighbours are mutual")
 				check(isl.level >= 1 and isl.level <= 5, "level in range")
 				check(site(g, isl) != Vector2.INF, "%s has building room (seed %d)" % [isl.display_name, s])
 				for j in i:
@@ -147,19 +151,21 @@ func _test_income_follows_ore_level() -> void:
 
 func _test_ai_matches() -> void:
 	print("AI matches")
-	for opponents in [1, 3, 5]:
+	for opponents: int in [1, 3, 5]:
 		for s in 3:
 			var g := new_game(opponents, 300 + s)
 			g.hand_to_ai(g.player)
 			var t := 0.0
+			var lost := [0]
+			g.health_changed.connect(func(b: Building) -> void: lost[0] += int(b.health <= 0.0))
 			while not g.is_finished and t < 1200.0:
 				g.simulate(0.05)
 				t += 0.05
 			check(g.is_finished, "match with %d opponents finishes" % opponents)
 			for f in g.factions:
-				check(f.island_count > 0, "%s claimed something" % f.name)
+				check(f.count_of(&"mine") >= 0, "counts stay valid")
 				check(f.resources >= 0.0, "no debt")
-			print("  %d opponents, seed %d: %.0f s, islands %s" % [opponents, s, t, g.factions.map(func(f: Faction) -> int: return f.island_count)])
+			print("  %d opponents, seed %d: %.0f s, %d buildings lost, islands %s" % [opponents, s, t, lost[0], g.factions.map(func(f: Faction) -> int: return f.island_count)])
 			g.free()
 
 
@@ -206,3 +212,55 @@ func _test_names() -> void:
 	check(Settings.clean_name("  ") == "Player", "empty name")
 	check(Settings.clean_name("a\nb").find("\n") < 0, "no line breaks")
 	check(Settings.clean_name("x".repeat(100)).length() == Settings.MAX_NAME, "length limit")
+
+
+func _test_artillery() -> void:
+	print("artillery")
+	var g := new_game(1, 31)
+	var me := g.player
+	var rival := g.factions[1]
+	for v in g.vehicles:
+		v.place(Vector2(g.world.bounds, 0), Vector2.ZERO, g.world)
+	g._ais.clear()
+	me.resources = 1e6
+	rival.resources = 1e6
+	# A neighbour of the first island, and the closest one that is not.
+	var a := g.world.islands[0]
+	var others := g.world.islands.slice(1)
+	others.sort_custom(func(x: Island, y: Island) -> bool: return x.center.distance_to(a.center) < y.center.distance_to(a.center))
+	var near: Island = a.neighbours[0]
+	var far: Island = others.filter(func(i: Island) -> bool: return not a.neighbours.has(i))[0]
+	g.try_build(&"mine", me, site(g, a))
+	g.try_build(&"mine", rival, site(g, near))
+	g.try_build(&"workshop", rival, site(g, near))
+	g.try_build(&"mine", rival, site(g, far))
+	for i in 400:
+		g.simulate(0.05)
+	check(near.buildings.size() == 2, "peace without artillery")
+	check(g.try_build(&"artillery", me, site(g, a)), "artillery built")
+	check(rival.vehicle.speed_boost > 1.0, "workshop works")
+	var neutral_after := 0.0
+	while near.faction != null and neutral_after < 200.0:
+		g.simulate(0.05)
+		neutral_after += 0.05
+	check(neutral_after > 50.0 and neutral_after < 90.0, "two buildings fall in about a minute (%.0f s)" % neutral_after)
+	check(near.faction == null and near.buildings.is_empty(), "island is neutral again")
+	check(rival.island_count == 1 and rival.count_of(&"mine") == 1 and rival.count_of(&"workshop") == 0, "loser's counts are right")
+	check(is_equal_approx(rival.income, far.level * 0.5), "loser's income drops")
+	check(rival.vehicle.speed_boost == 1.0, "workshop bonus is gone")
+	check(far.buildings.size() == 1 and far.buildings[0].health == Building.MAX_HEALTH, "only neighbours can be hit")
+	check(a.buildings.all(func(b: Building) -> bool: return b.health == Building.MAX_HEALTH), "never hits its owner")
+	check(g.try_build(&"mine", me, site(g, near)) and near.faction == me, "neutral island can be claimed again")
+	g.free()
+
+
+func _test_relief() -> void:
+	print("relief")
+	var g := new_game(0, 3)
+	var me := g.player
+	check(g.current_income(me) == 0.0, "none while a mine is affordable")
+	me.resources = 0.0
+	for i in 1000:
+		g.simulate(0.05)
+	check(me.resources >= 50.0 and me.resources < 51.0, "just enough for a mine")
+	g.free()

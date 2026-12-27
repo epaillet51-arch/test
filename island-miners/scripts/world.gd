@@ -67,7 +67,21 @@ func build(layout: Dictionary) -> void:
 		isl.setup(islands.size(), data[0], data[1], data[2], data[3])
 		add_child(isl)
 		islands.append(isl)
+	_link_neighbours()
 	_make_water()
+
+
+## Two islands are neighbours when the circle that has them at opposite ends
+## holds no other island's centre. This way every island has at least one.
+func _link_neighbours() -> void:
+	for a in islands:
+		for b in islands:
+			if a == b:
+				continue
+			var mid := (a.center + b.center) * 0.5
+			var reach := a.center.distance_to(b.center) * 0.5
+			if not islands.any(func(o: Island) -> bool: return o != a and o != b and o.center.distance_to(mid) < reach):
+				a.neighbours.append(b)
 
 
 func height_at(p: Vector2) -> float:

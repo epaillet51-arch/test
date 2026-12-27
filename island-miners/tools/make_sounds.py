@@ -92,6 +92,14 @@ def build():
     save("build", fade_out(out), 0.8)
 
 
+def boom(name, seconds, low, decay, noise_top):
+    s = t(seconds)
+    thump = np.sin(2 * np.pi * (low * s + low * 2 * (1 - np.exp(-s * 18)) / 18)) * np.exp(-s * decay)
+    crack = band_noise(len(s), 60, noise_top) * np.exp(-s * decay * 1.3)
+    x = np.tanh((thump + 1.4 * crack) * 1.8) * np.minimum(s / 0.003, 1)
+    save(name, fade_out(x, 0.1), 0.85)
+
+
 C, D, E, G, A = 523.25, 587.33, 659.25, 783.99, 880.0
 
 if __name__ == "__main__":
@@ -100,6 +108,8 @@ if __name__ == "__main__":
     sea()
     splash()
     build()
+    boom("cannon", 0.9, 75, 7, 1800)
+    boom("explosion", 1.5, 50, 3.5, 1000)
     save("click", fade_out(note(700, 0.07, 60)), 0.5)
     save("denied", tune([(0, 196, 1), (0.12, 156, 1)], 14, 0.25), 0.5)
     save("claim", tune([(0, C, 0.8), (0.1, E, 0.9), (0.2, G, 1), (0.3, C * 2, 1)]), 0.6)
