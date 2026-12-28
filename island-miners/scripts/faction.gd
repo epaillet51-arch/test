@@ -21,6 +21,10 @@ var total_mined: float = 0.0
 var income: float = 0.0
 var building_counts: Dictionary[StringName, int] = {}
 var island_count: int = 0
+## Has owned an island at some point.
+var has_settled := false
+## Beaten: can no longer build.
+var is_out := false
 var vehicle: Vehicle
 
 

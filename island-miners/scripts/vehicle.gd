@@ -81,6 +81,12 @@ func _follow_net(dt: float) -> void:
 	speed = lerpf(speed, _net_speed, k)
 
 
+## Takes the truck out of the game.
+func retire() -> void:
+	visible = false
+	_engine.stop()
+
+
 func step(dt: float, world: World, others: Array[Vehicle]) -> void:
 	_time += dt
 	_follow_net(dt)

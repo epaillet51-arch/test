@@ -20,7 +20,7 @@ var center: Vector2
 var radius: float
 ## Richness of the ore, 1 (poor) to 5 (rich). Mines here earn in proportion.
 var level: int
-## How many buildings fit on the island.
+## How many buildings fit on the island, not counting artillery.
 var slots: int
 var faction: Faction = null
 var buildings: Array[Building] = []
@@ -84,8 +84,13 @@ func count_of(type: StringName) -> int:
 	return n
 
 
-func has_free_slot() -> bool:
-	return buildings.size() < slots
+## Buildings that take up room. Guns don't, so a full island can still attack.
+func used_slots() -> int:
+	return buildings.size() - count_of(BuildingTypes.ARTILLERY)
+
+
+func has_free_slot(type: StringName) -> bool:
+	return type == BuildingTypes.ARTILLERY or used_slots() < slots
 
 
 ## What one mine earns here per second, including the island's boosts.
@@ -108,6 +113,7 @@ func output() -> float:
 func claim(f: Faction) -> void:
 	faction = f
 	f.island_count += 1
+	f.has_settled = true
 	_label.text = "%s\n%s  ·  Ore %d" % [display_name, f.name, level]
 	_label.modulate = f.color.lightened(0.35)
 	_flag = Node3D.new()

@@ -108,6 +108,7 @@ func ann() -> void:
 	check(victim.faction == null, "bombed island is neutral")
 	g.erupt(g.buildings.values()[0])
 	await wait(0.5)
+	g.eliminate(g.factions[1])
 	# Freeze the match and compare what both screens show.
 	for i in g.factions.size():
 		g.vehicles[i].throttle = 0.0
@@ -151,6 +152,9 @@ func bob() -> void:
 	mark("bob_drove")
 	await until(func() -> bool: return marked("state"), "host state")
 	var host: Array = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("state")))
+	check(g.player.is_out and main._dialog != null, "told about being out")
+	press(main._dialog, "Keep watching")
+	check(main._dialog == null, "can stay to watch")
 	check(not eruptions.is_empty(), "sees the eruption")
 	check(not shots.is_empty(), "sees the shelling")
 	# Same detour through JSON, which turns whole numbers into floats.

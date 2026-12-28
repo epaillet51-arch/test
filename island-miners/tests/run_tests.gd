@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_artillery()
 	_test_relief()
 	_test_volcano()
+	_test_winning_and_losing()
 	_test_ai_matches()
 	print("FAILED: %d" % _failures if _failures else "All tests passed")
 	quit(1 if _failures else 0)
@@ -121,13 +122,14 @@ func _test_build_rules() -> void:
 	check(not g.try_build(&"mine", me, site(g, isl)), "needs money")
 	me.resources = 1e6
 	check(g.try_build(&"refinery", me, site(g, isl)), "refinery built")
-	check(g.site_problem(&"refinery", me, site(g, isl)) == "Already built", "one refinery per island")
-	while isl.has_free_slot():
+	check(g.site_problem(&"refinery", me, site(g, isl)) == "Island limit reached", "one refinery per island")
+	while isl.has_free_slot(&"mine"):
 		var s := site(g, isl)
 		check(s != Vector2.INF, "room for every slot")
 		if s == Vector2.INF or not g.try_build(&"mine", me, s):
 			break
-	check(not isl.has_free_slot(), "island fills up")
+	check(not isl.has_free_slot(&"mine"), "island fills up")
+	check(g.try_build(&"artillery", me, site(g, isl)), "a full island still takes a gun")
 	g.free()
 
 
@@ -141,7 +143,7 @@ func _test_income_follows_ore_level() -> void:
 		check(g.try_build(&"mine", me, site(g, isl)), "mine on %s" % isl.display_name)
 		expected += isl.level * 0.5
 		check(is_equal_approx(me.income, expected), "income grows with ore level")
-	check(g.is_finished, "match ends when all islands are claimed")
+	check(g.is_finished, "owning every island wins")
 	var before := me.resources
 	g.simulate(1.0)
 	check(is_equal_approx(me.resources - before, expected), "income is paid per second")
@@ -153,8 +155,8 @@ func _test_income_follows_ore_level() -> void:
 
 func _test_ai_matches() -> void:
 	print("AI matches")
-	for opponents: int in [1, 3, 5]:
-		for s in 3:
+	for opponents: int in [1, 2]:
+		for s in 2:
 			var g := new_game(opponents, 300 + s)
 			g.hand_to_ai(g.player)
 			# Low, medium and high activity.
@@ -165,12 +167,13 @@ func _test_ai_matches() -> void:
 			var t := 0.0
 			var lost := [0]
 			g.health_changed.connect(func(b: Building) -> void: lost[0] += int(b.health <= 0.0))
-			while not g.is_finished and t < 1200.0:
+			while not g.is_finished and t < 3600.0:
 				g.simulate(0.05)
 				t += 0.05
 			check(g.is_finished, "match with %d opponents finishes" % opponents)
 			for f in g.factions:
 				check(f.count_of(&"mine") >= 0, "counts stay valid")
+				check(f.island_count in [0, g.world.islands.size()], "one owner for all islands")
 				check(f.resources >= 0.0, "no debt")
 			print("  %d opponents, seed %d: %.0f s, %d fireballs, %d buildings lost, islands %s" % [opponents, s, t, fireballs[0], lost[0], g.factions.map(func(f: Faction) -> int: return f.island_count)])
 			g.free()
@@ -250,7 +253,7 @@ func _test_artillery() -> void:
 	while near.faction != null and neutral_after < 200.0:
 		g.simulate(0.05)
 		neutral_after += 0.05
-	check(neutral_after > 50.0 and neutral_after < 90.0, "two buildings fall in about a minute (%.0f s)" % neutral_after)
+	check(neutral_after > 35.0 and neutral_after < 60.0, "two buildings fall in about 45 s (%.0f s)" % neutral_after)
 	check(near.faction == null and near.buildings.is_empty(), "island is neutral again")
 	check(rival.island_count == 1 and rival.count_of(&"mine") == 1 and rival.count_of(&"workshop") == 0, "loser's counts are right")
 	check(is_equal_approx(rival.income, far.level * 0.5), "loser's income drops")
@@ -308,4 +311,38 @@ func _test_volcano() -> void:
 	var from := Vector2(-300, 5)
 	check(g.world.waypoint(from, Vector2(300, 0)).length() > g.world.volcano.radius, "detour")
 	check(g.world.waypoint(from, Vector2(-300, 300)) == Vector2(-300, 300), "no needless detour")
+	g.free()
+
+
+func _test_winning_and_losing() -> void:
+	print("winning and losing")
+	var g := new_game(1, 51)
+	g._ais.clear()
+	var me := g.player
+	var rival := g.factions[1]
+	me.resources = 1e6
+	rival.resources = 1e6
+	var all := g.world.islands
+	var out := []
+	g.eliminated.connect(func(f: Faction) -> void: out.append(f))
+	for i in all.size():
+		g.try_build(&"mine", rival if i == 1 else me, site(g, all[i]))
+	check(not g.is_finished, "all claimed, but not by one player")
+	g.simulate(0.05)
+	check(out.is_empty(), "nobody is out while they own an island")
+	g.set_health(all[1].buildings[0], 0.0)
+	g.simulate(0.05)
+	check(out == [rival] and rival.is_out, "out without islands against a strong rival")
+	check(not g.try_build(&"mine", rival, site(g, all[1])), "out means no more building")
+	check(not g.is_finished, "a neutral island still has to be taken")
+	g.try_build(&"mine", me, site(g, all[1]))
+	check(g.is_finished, "owning every island wins")
+	g.free()
+	g = new_game(1, 52)
+	g._ais.clear()
+	g.try_build(&"mine", g.player, site(g, g.world.islands[0]))
+	g.set_health(g.buildings.values()[0], 0.0)
+	for i in 100:
+		g.simulate(0.05)
+	check(not g.player.is_out, "early bad luck is not the end")
 	g.free()

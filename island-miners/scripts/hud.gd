@@ -166,7 +166,7 @@ func _update_island_info() -> void:
 		return
 	var who := "unclaimed" if isl.faction == null else ("yours" if isl.faction.is_player else isl.faction.name)
 	_island.text = "%s (%s)" % [isl.display_name, who]
-	_island_detail.text = "Ore level %d of %d  ·  %d of %d built" % [isl.level, Island.MAX_LEVEL, isl.buildings.size(), isl.slots]
+	_island_detail.text = "Ore level %d of %d  ·  %d of %d built" % [isl.level, Island.MAX_LEVEL, isl.used_slots(), isl.slots]
 
 
 func _update_build_buttons() -> void:
@@ -198,7 +198,7 @@ func _update_standings() -> void:
 	for i in rank.size():
 		var l: Label = _standings.get_child(i)
 		var me := " (you)" if rank[i].is_player and rank[i].name != Faction.NAMES[0] else ""
-		l.text = "%s%s  %d" % [rank[i].name, me, rank[i].island_count]
+		l.text = "%s%s  %s" % [rank[i].name, me, "out" if rank[i].is_out else str(rank[i].island_count)]
 		l.add_theme_color_override("font_color", rank[i].color.lightened(0.35))
 
 

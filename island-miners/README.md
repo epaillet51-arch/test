@@ -12,8 +12,9 @@ AI opponents, or against friends on the same Wi-Fi network.
   richer islands have more yellow crystals.
 - The first building on an island claims it. Only its owner can build there.
 - Prices go up with each building of the same type you own.
-- Artillery fires by itself, every 6 seconds: at rival guns first, then at the
-  nearest rival building. Five hits destroy a building.
+- Artillery fires by itself, every 5 seconds: at rival guns first, then at the
+  nearest rival building. Four hits destroy a building. It takes no building
+  room, so a full island can still get guns.
 - Islands are neighbours when no other island and not the volcano lies between them. The minimap
   draws lines to the neighbours of the island you are at and of your gun islands.
 - An island that loses all its buildings is neutral again, and anyone can claim it.
@@ -21,15 +22,17 @@ AI opponents, or against friends on the same Wi-Fi network.
   a random building, whoever owns it. Set its activity (off, low, medium or high)
   under Settings; in a LAN game the creator sets it in the lobby.
 - Without a mine or the ore to buy one, you get 2 ore per second until you can.
-- When every island is claimed, the competitor with the most islands wins (ore
-  mined breaks a tie). You can keep building afterwards.
+- **You win by owning every island at the same time.** You can keep building
+  afterwards.
+- You are out if you have no island left while a rival owns more than a third of
+  them. You can stay to watch.
 
 | Building | First price | Effect |
 | --- | --- | --- |
 | Mine | 50 | 0.5 ore per second × the island's ore level |
 | Refinery | 160 | +50% output for all mines on that island, one per island |
 | Workshop | 200 | +12% truck speed, one per island, up to +60% in total |
-| Artillery | 220 | Shells rival buildings on neighbouring islands, one per island |
+| Artillery | 220 | Shells rival buildings on neighbouring islands, up to three per island |
 
 ## Playing together (LAN)
 
