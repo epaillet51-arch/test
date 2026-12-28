@@ -110,6 +110,7 @@ if __name__ == "__main__":
     build()
     boom("cannon", 0.9, 75, 7, 1800)
     boom("explosion", 1.5, 50, 3.5, 1000)
+    boom("eruption", 3.0, 45, 1.5, 600)
     save("click", fade_out(note(700, 0.07, 60)), 0.5)
     save("denied", tune([(0, 196, 1), (0.12, 156, 1)], 14, 0.25), 0.5)
     save("claim", tune([(0, C, 0.8), (0.1, E, 0.9), (0.2, G, 1), (0.3, C * 2, 1)]), 0.6)

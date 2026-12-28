@@ -156,6 +156,10 @@ func _update_island_info() -> void:
 		return
 	var p := game.player.vehicle.ground_pos()
 	var isl := game.world.island_near(p, 14.0)
+	if isl == null and p.length() < game.world.volcano.radius + 14.0:
+		_island.text = "Volcano"
+		_island_detail.text = "Activity: %s" % Volcano.ACTIVITY_NAMES[game.volcano_activity].to_lower()
+		return
 	if isl == null:
 		_island.text = "Open sea"
 		_island_detail.text = "Steer for an island"

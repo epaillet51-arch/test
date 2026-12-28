@@ -98,11 +98,16 @@ func _drive(dt: float, dist: float) -> void:
 		v.throttle = 0.7
 		v.steer = _dodge_side
 		return
-	var to := _spot - v.ground_pos()
+	var goal := _game.world.waypoint(v.ground_pos(), _spot)
+	var to := goal - v.ground_pos()
 	var error := wrapf(atan2(-to.x, -to.y) - v.yaw, -PI, PI)
 	v.steer = clampf(-error * 2.5, -1.0, 1.0)
 	v.throttle = clampf(1.2 - absf(error), 0.15, 1.0)
 	# If something blocks the way, swerve for a moment and try again.
+	if goal != _spot:
+		# On a detour the distance can grow for a while.
+		dist = to.length()
+		_best_dist = minf(_best_dist, dist + 10.0)
 	if dist < _best_dist - 0.5:
 		_best_dist = dist
 		_stuck_time = 0.0

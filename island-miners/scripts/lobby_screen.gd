@@ -18,6 +18,7 @@ var _lobby_part: VBoxContainer
 var _count_row: HBoxContainer
 var _count_buttons: Array[Button] = []
 var _slots: GridContainer
+var _volcano_row: HBoxContainer
 var _start: Button
 
 
@@ -120,6 +121,7 @@ func _show_parts(in_lobby: bool) -> void:
 	_join_part.visible = not in_lobby
 	_lobby_part.visible = in_lobby
 	_count_row.visible = _lan.is_host
+	_volcano_row.visible = _lan.is_host
 	_start.visible = _lan.is_host
 	# A guest's name is fixed once they have joined.
 	_name.editable = _lan.is_host or not in_lobby
@@ -158,7 +160,7 @@ func _refresh() -> void:
 		var addresses := ", ".join(_lan.local_addresses())
 		_status.text = "Others choose Join LAN game. Not listed there? Use address %s" % addresses if addresses else "Connect to a Wi-Fi network so others can join"
 	else:
-		_status.text = "Waiting for %s to start the game" % _lan.names[0]
+		_status.text = "Volcano activity: %s  ·  Waiting for %s to start the game" % [Volcano.ACTIVITY_NAMES[_lan.volcano_activity].to_lower(), _lan.names[0]]
 
 
 func _make_join_part(col: VBoxContainer) -> void:
@@ -206,3 +208,11 @@ func _make_lobby_part(col: VBoxContainer) -> void:
 	_slots.add_theme_constant_override("h_separation", 24)
 	_slots.add_theme_constant_override("v_separation", 10)
 	_lobby_part.add_child(_slots)
+	_volcano_row = HBoxContainer.new()
+	_volcano_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_volcano_row.add_theme_constant_override("separation", 16)
+	_lobby_part.add_child(_volcano_row)
+	_volcano_row.add_child(UIKit.label("Volcano"))
+	_volcano_row.add_child(UIKit.option_row(Volcano.ACTIVITY_NAMES, Settings.volcano_activity, func(i: int) -> void:
+		Settings.set_volcano(i)
+		_lan.set_volcano(i)))

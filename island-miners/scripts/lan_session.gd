@@ -15,7 +15,7 @@ signal ended(reason: String)
 const PORT := 24640
 const DISCOVERY_PORT := 24641
 ## Raise this when devices with the old version could no longer play along.
-const PROTOCOL := 3
+const PROTOCOL := 4
 const QUERY := "island-miners?"
 const REPLY := "island-miners!"
 const MIN_PLAYERS := 2
@@ -32,6 +32,8 @@ var state := State.IDLE
 var is_host := false
 ## Number of competitors, people and AIs together. Set by the creator.
 var capacity := 4
+## Index into Volcano.ACTIVITY_NAMES. Set by the creator.
+var volcano_activity := 0
 ## Names of the people in the lobby; the host is always first.
 var names: Array = []
 ## Games found while searching: address -> {name, players, capacity, seen}.
@@ -74,6 +76,7 @@ func create(player_name: String) -> bool:
 	_game_id = str(randi())
 	state = State.LOBBY
 	names = [player_name]
+	volcano_activity = Settings.volcano_activity
 	_peers = [1]
 	_udp = PacketPeerUDP.new()
 	if _udp.bind(DISCOVERY_PORT) != OK:
@@ -124,6 +127,11 @@ func close() -> void:
 
 func set_capacity(count: int) -> void:
 	capacity = clampi(count, maxi(MIN_PLAYERS, names.size()), MAX_PLAYERS)
+	_share_lobby()
+
+
+func set_volcano(activity: int) -> void:
+	volcano_activity = activity
 	_share_lobby()
 
 
@@ -269,12 +277,13 @@ func _share_lobby() -> void:
 	if is_host:
 		for id in _peers:
 			if id != 1:
-				_lobby.rpc_id(id, names, capacity)
+				_lobby.rpc_id(id, names, capacity, volcano_activity)
 	lobby_changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _lobby(all_names: Array, count: int) -> void:
+func _lobby(all_names: Array, count: int, volcano: int) -> void:
+	volcano_activity = clampi(volcano, 0, Volcano.ACTIVITY_NAMES.size() - 1)
 	state = State.LOBBY
 	names = all_names
 	capacity = count
@@ -314,9 +323,9 @@ func start_match() -> void:
 		_udp.close()
 		_udp = null
 	for i in range(1, _peers.size()):
-		_start.rpc_id(_peers[i], {"roster": roster, "layout": layout, "you": i})
+		_start.rpc_id(_peers[i], {"roster": roster, "layout": layout, "you": i, "volcano": volcano_activity})
 	_load_wait = LOAD_TIMEOUT
-	match_ready.emit({"roster": roster, "layout": layout, "you": 0})
+	match_ready.emit({"roster": roster, "layout": layout, "you": 0, "volcano": volcano_activity})
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -334,6 +343,7 @@ func attach(g: Game) -> void:
 	if is_host:
 		game.built.connect(_on_built)
 		game.fired.connect(_on_fired)
+		game.erupted.connect(_on_erupted)
 		game.health_changed.connect(_on_health_changed)
 	else:
 		game.build_requested.connect(func(type: StringName, spot: Vector2) -> void:
@@ -447,6 +457,18 @@ func _on_fired(gun: Building, target: Building) -> void:
 func _fired(gun_id: int, target_id: int) -> void:
 	if game and game.buildings.has(gun_id) and game.buildings.has(target_id):
 		game.fire(game.buildings[gun_id], game.buildings[target_id])
+
+
+func _on_erupted(target: Building) -> void:
+	for id in _peers:
+		if id > 1:
+			_erupted.rpc_id(id, target.id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _erupted(target_id: int) -> void:
+	if game and game.buildings.has(target_id):
+		game.erupt(game.buildings[target_id])
 
 
 func _on_health_changed(b: Building) -> void:

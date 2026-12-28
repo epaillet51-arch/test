@@ -200,19 +200,22 @@ func _triangle(verts: PackedVector3Array, normals: PackedVector3Array, colors: P
 		return
 	var n := (c - a).cross(b - a).normalized()
 	var h := (a.y + b.y + c.y) / 3.0
-	var col: Color
-	if h < 1.1:
-		col = Color("ecd59a")
-	elif n.y < STEEP:
-		col = Color("9a8f80")
-	else:
-		col = Color("8fc25a").lerp(Color("4c9150"), clampf((h - 1.0) / 7.0, 0, 1))
+	var col := _ground_color(a, h, n)
 	# Small per-face variation gives the faceted look.
 	col = col.lightened(0.07 * absf(sin(a.x * 12.9 + a.z * 78.2)))
 	for v in [a, b, c]:
 		verts.append(v)
 		normals.append(n)
 		colors.append(col)
+
+
+## Colour of a terrain face with corner `corner`, mean height and normal.
+func _ground_color(_corner: Vector3, h: float, n: Vector3) -> Color:
+	if h < 1.1:
+		return Color("ecd59a")
+	if n.y < STEEP:
+		return Color("9a8f80")
+	return Color("8fc25a").lerp(Color("4c9150"), clampf((h - 1.0) / 7.0, 0, 1))
 
 
 func _make_props(rng: RandomNumberGenerator) -> void:

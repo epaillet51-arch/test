@@ -8,6 +8,7 @@ var game: Game
 var hud: Hud
 var start_screen: StartScreen
 var lobby: LobbyScreen
+var settings_screen: SettingsScreen
 var lan: LanSession
 
 var _camera: Camera3D
@@ -46,7 +47,17 @@ func show_start_screen() -> void:
 	start_screen.start_requested.connect(start_match)
 	start_screen.create_requested.connect(_open_lobby.bind(true))
 	start_screen.join_requested.connect(_open_lobby.bind(false))
+	start_screen.settings_requested.connect(_open_settings)
 	add_child(start_screen)
+
+
+func _open_settings() -> void:
+	_last_opponents = start_screen.opponents
+	start_screen.queue_free()
+	start_screen = null
+	settings_screen = SettingsScreen.new()
+	settings_screen.closed.connect(show_start_screen)
+	add_child(settings_screen)
 
 
 func _open_lobby(as_host: bool) -> void:
@@ -65,7 +76,7 @@ func _show_backdrop() -> void:
 		_clear_screens()
 		return
 	_clear()
-	_new_game(Game.solo_roster(0), World.make_layout(randi(), 1), 0)
+	_new_game(Game.solo_roster(0), World.make_layout(randi(), 1), 0, 2)
 	game.vehicles[0].visible = false
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -73,13 +84,13 @@ func _show_backdrop() -> void:
 func start_match(opponents: int) -> void:
 	_last_opponents = opponents
 	_clear()
-	_new_game(Game.solo_roster(opponents), World.make_layout(randi(), opponents + 1), 0)
+	_new_game(Game.solo_roster(opponents), World.make_layout(randi(), opponents + 1), 0, Settings.volcano_activity)
 	_begin()
 
 
 func _start_lan_match(config: Dictionary) -> void:
 	_clear()
-	_new_game(config.roster, config.layout, config.you, not lan.is_host)
+	_new_game(config.roster, config.layout, config.you, config.volcano, not lan.is_host)
 	lan.attach(game)
 	_begin()
 
@@ -144,7 +155,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Android back button / Esc.
 func _go_back() -> void:
-	if lobby:
+	if lobby or settings_screen:
 		show_start_screen()
 	elif _dialog:
 		_on_dialog_chosen(_dialog.back_choice)
@@ -158,8 +169,9 @@ func _axis(a: Key, b: Key) -> float:
 	return 1.0 if Input.is_key_pressed(a) or Input.is_key_pressed(b) else 0.0
 
 
-func _new_game(roster: Array, layout: Dictionary, local_index: int, replica := false) -> void:
+func _new_game(roster: Array, layout: Dictionary, local_index: int, volcano_activity: int, replica := false) -> void:
 	game = Game.new()
+	game.volcano_activity = volcano_activity
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 	game.setup(roster, layout, local_index, replica)
@@ -177,11 +189,12 @@ func _clear() -> void:
 
 
 func _clear_screens() -> void:
-	for n: Node in [start_screen, lobby, _dialog]:
+	for n: Node in [start_screen, lobby, settings_screen, _dialog]:
 		if n:
 			n.queue_free()
 	start_screen = null
 	lobby = null
+	settings_screen = null
 	_dialog = null
 
 

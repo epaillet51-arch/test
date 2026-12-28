@@ -11,6 +11,7 @@ const STREAMS: Dictionary[StringName, AudioStreamWAV] = {
 	&"rival_claim": preload("res://sounds/rival_claim.wav"),
 	&"cannon": preload("res://sounds/cannon.wav"),
 	&"explosion": preload("res://sounds/explosion.wav"),
+	&"eruption": preload("res://sounds/eruption.wav"),
 	&"splash": preload("res://sounds/splash.wav"),
 	&"win": preload("res://sounds/win.wav"),
 	&"lose": preload("res://sounds/lose.wav"),

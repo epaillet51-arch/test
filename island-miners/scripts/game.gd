@@ -6,6 +6,7 @@ signal message(text: String, color: Color)
 signal finished
 signal fired(gun: Building, target: Building)
 signal health_changed(building: Building)
+signal erupted(target: Building)
 ## A building was placed, by anyone.
 signal built(type: StringName, faction: Faction, spot: Vector2, facing: float)
 ## Replica only: the local player wants to build; the host decides.
@@ -32,11 +33,14 @@ var is_waiting := false
 
 ## Every standing building by its id.
 var buildings: Dictionary[int, Building] = {}
+## Index into Volcano.ACTIVITY_NAMES.
+var volcano_activity := 0
 
 var _ais: Array[AIController] = []
 var _next_id := 1
 var _shells: Array[Shell] = []
 var _warning_left := 0.0
+var _eruption_left := INF
 
 
 ## Builds the map and puts every competitor beside its starting island.
@@ -47,6 +51,8 @@ func setup(roster: Array, layout: Dictionary, local_index: int, replica := false
 	world = World.new()
 	add_child(world)
 	world.build(layout)
+	world.volcano.set_active(volcano_activity > 0)
+	_eruption_left = Volcano.next_interval(volcano_activity)
 	for i in roster.size():
 		var f := Faction.new(i, roster[i].name, roster[i].human, i == local_index)
 		f.resources = START_RESOURCES
@@ -101,6 +107,7 @@ func simulate(dt: float) -> void:
 	_step_shells(dt)
 	if not is_replica:
 		_step_artillery(dt)
+		_step_volcano(dt)
 
 
 func current_income(f: Faction) -> float:
@@ -131,6 +138,32 @@ func _step_artillery(dt: float) -> void:
 			fire(gun, target)
 
 
+func _step_volcano(dt: float) -> void:
+	_eruption_left -= dt
+	if _eruption_left <= 0.0:
+		_eruption_left = Volcano.next_interval(volcano_activity)
+		if not buildings.is_empty():
+			erupt(buildings.values().pick_random())
+
+
+## Throws a fireball that destroys the target. On a replica it is only for show.
+func erupt(target: Building) -> void:
+	var from := world.volcano.crater_position()
+	Explosion.spawn(self, from + Vector3(0, 8, 0), 5.0)
+	Sound.play(&"eruption", -4.0)
+	_launch(from, target, INF, true)
+	erupted.emit(target)
+	var whose := "your" if target.faction == player else "%s's" % target.faction.name
+	message.emit("Volcano! Fireball heading for %s %s" % [whose, BuildingTypes.display_name(target.type).to_lower()], Color("ff7a1c"))
+
+
+func _launch(from: Vector3, target: Building, damage: float, fireball := false) -> void:
+	var s := Shell.new()
+	s.setup(from, target.position + Vector3(0, 1.5, 0), target.id, damage, fireball)
+	add_child(s)
+	_shells.append(s)
+
+
 ## Other guns first, then whatever is closest.
 func _pick_target(gun: Building) -> Building:
 	var best: Building = null
@@ -149,10 +182,7 @@ func _pick_target(gun: Building) -> Building:
 func fire(gun: Building, target: Building) -> void:
 	gun.aim_at(target.ground_pos())
 	Sound.play_at(gun, &"cannon", 2.0)
-	var s := Shell.new()
-	s.setup(gun.position + Vector3(0, 5, 0), target.position + Vector3(0, 1.5, 0), target.id)
-	add_child(s)
-	_shells.append(s)
+	_launch(gun.position + Vector3(0, 5, 0), target, float(BuildingTypes.DATA[gun.type].damage))
 	fired.emit(gun, target)
 	if target.faction == player and _warning_left <= 0.0:
 		_warning_left = WARNING_INTERVAL
@@ -164,11 +194,11 @@ func _step_shells(dt: float) -> void:
 		if not s.step(dt):
 			continue
 		_shells.erase(s)
-		Explosion.spawn(self, s.position, 1.0)
+		Explosion.spawn(self, s.position, 3.0 if s.is_fireball else 1.0)
 		s.queue_free()
 		var target: Building = buildings.get(s.target_id)
 		if target and not is_replica:
-			set_health(target, target.health - float(BuildingTypes.DATA[BuildingTypes.ARTILLERY].damage))
+			set_health(target, maxf(target.health - s.damage, 0.0))
 
 
 ## At zero the building is destroyed; an island without buildings is neutral.
@@ -205,7 +235,7 @@ func build_spot(f: Faction) -> Vector2:
 func site_problem(type: StringName, f: Faction, p: Vector2) -> String:
 	var isl := world.island_at(p)
 	if isl == null:
-		return "Go to an island"
+		return "Go to an island" if world.volcano.height_at(p) < 0.0 else "Not on a volcano"
 	if isl.faction != null and isl.faction != f:
 		return "Owned by %s" % isl.faction.name
 	if not isl.has_free_slot():

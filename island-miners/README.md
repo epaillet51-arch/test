@@ -14,9 +14,12 @@ AI opponents, or against friends on the same Wi-Fi network.
 - Prices go up with each building of the same type you own.
 - Artillery fires by itself, every 6 seconds: at rival guns first, then at the
   nearest rival building. Five hits destroy a building.
-- Islands are neighbours when no other island lies between them. The minimap
+- Islands are neighbours when no other island and not the volcano lies between them. The minimap
   draws lines to the neighbours of the island you are at and of your gun islands.
 - An island that loses all its buildings is neutral again, and anyone can claim it.
+- The volcano in the middle throws fireballs at random moments. Each one destroys
+  a random building, whoever owns it. Set its activity (off, low, medium or high)
+  under Settings; in a LAN game the creator sets it in the lobby.
 - Without a mine or the ore to buy one, you get 2 ore per second until you can.
 - When every island is claimed, the competitor with the most islands wins (ore
   mined breaks a tie). You can keep building afterwards.
@@ -76,7 +79,7 @@ Tests, after `godot --headless --import`:
 - `scripts/building_types.gd`: prices and effects. Start here to add a building.
 - `scripts/building_model.gd`: what each building looks like.
 - `scripts/game.gd`: match rules and economy.
-- `scripts/world.gd`, `scripts/island.gd`: map generation.
+- `scripts/world.gd`, `scripts/island.gd`, `scripts/volcano.gd`: map generation.
 - `scripts/vehicle.gd`, `scripts/ai_controller.gd`: the truck and the AI drivers.
 - `scripts/lan_session.gd`, `scripts/lobby_screen.gd`: LAN multiplayer.
 - `scripts/sound.gd`: plays the sounds, which `tools/make_sounds.py` generates.

@@ -6,6 +6,7 @@ const SEA_FLOOR := Island.SEA_FLOOR
 const MAP_RESOLUTION := 640
 
 var islands: Array[Island] = []
+var volcano: Volcano
 ## Distance from the origin that contains every island.
 var bounds: float = 0.0
 ## The first islands in the list are the competitors' starting islands.
@@ -17,13 +18,14 @@ static func island_total(competitors: int) -> int:
 
 
 ## Decides where the islands go. The result holds only plain values, so a LAN
-## host can send it to the other players: {"bounds", "starts", "islands"}, with
-## each island as [center, radius, ore level, terrain seed].
+## host can send it to the other players: {"bounds", "starts", "volcano",
+## "islands"}, with each island as [center, radius, ore level, terrain seed] and
+## the volcano as its terrain seed.
 static func make_layout(world_seed: int, competitors: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	var total := island_total(competitors)
-	var layout := {"bounds": 150.0 * sqrt(total), "starts": competitors, "islands": []}
+	var layout := {"bounds": 150.0 * sqrt(total), "starts": competitors, "volcano": rng.randi(), "islands": []}
 
 	# Equal starting islands, evenly spread on a circle.
 	var spin := rng.randf() * TAU
@@ -53,6 +55,8 @@ static func _place_somewhere(layout: Dictionary, lvl: int, rng: RandomNumberGene
 
 
 static func _is_clear(layout: Dictionary, c: Vector2, r: float) -> bool:
+	if c.length() < (r + Volcano.RADIUS_ON_MAP) * 1.2 + 44.0:
+		return false
 	for isl: Array in layout.islands:
 		if c.distance_to(isl[0]) < (r + float(isl[1])) * 1.3 + 44.0:
 			return false
@@ -62,6 +66,9 @@ static func _is_clear(layout: Dictionary, c: Vector2, r: float) -> bool:
 func build(layout: Dictionary) -> void:
 	bounds = layout.bounds
 	start_count = layout.starts
+	volcano = Volcano.new()
+	volcano.setup(0, Vector2.ZERO, Volcano.RADIUS_ON_MAP, 0, layout.volcano)
+	add_child(volcano)
 	for data: Array in layout.islands:
 		var isl := Island.new()
 		isl.setup(islands.size(), data[0], data[1], data[2], data[3])
@@ -72,7 +79,7 @@ func build(layout: Dictionary) -> void:
 
 
 ## Two islands are neighbours when the circle that has them at opposite ends
-## holds no other island's centre. This way every island has at least one.
+## holds no other island's centre, and the volcano is not in the way either.
 func _link_neighbours() -> void:
 	for a in islands:
 		for b in islands:
@@ -81,11 +88,32 @@ func _link_neighbours() -> void:
 			var mid := (a.center + b.center) * 0.5
 			var reach := a.center.distance_to(b.center) * 0.5
 			if not islands.any(func(o: Island) -> bool: return o != a and o != b and o.center.distance_to(mid) < reach):
-				a.neighbours.append(b)
+				if Geometry2D.get_closest_point_to_segment(Vector2.ZERO, a.center, b.center).length() > volcano.radius:
+					a.neighbours.append(b)
+	# Whoever is cut off by the volcano gets the closest island.
+	for a in islands:
+		if a.neighbours.is_empty():
+			var closest: Island = null
+			for b in islands:
+				if b != a and (closest == null or b.center.distance_to(a.center) < closest.center.distance_to(a.center)):
+					closest = b
+			a.neighbours.append(closest)
+			closest.neighbours.append(a)
+
+
+## Where to steer when going from one place to another: straight ahead, or past
+## the volcano if that is in the way.
+func waypoint(from: Vector2, to: Vector2) -> Vector2:
+	var keep_out := volcano.radius * 1.15
+	var closest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, from, to)
+	if closest.length() >= keep_out or from.length() < keep_out:
+		return to
+	var side := closest.normalized() if closest.length() > 0.5 else (to - from).orthogonal().normalized()
+	return side * keep_out * 1.15
 
 
 func height_at(p: Vector2) -> float:
-	var h := SEA_FLOOR
+	var h := volcano.height_at(p)
 	for isl in islands:
 		var e := isl.extent()
 		if absf(p.x - isl.center.x) < e and absf(p.y - isl.center.y) < e:
@@ -133,7 +161,9 @@ func _make_water() -> void:
 	var img := Image.create_empty(MAP_RESOLUTION, MAP_RESOLUTION, false, Image.FORMAT_R8)
 	img.fill(Color.BLACK)
 	var px := map_size / MAP_RESOLUTION
-	for isl in islands:
+	var land: Array[Island] = [volcano]
+	land.append_array(islands)
+	for isl in land:
 		var lo := (isl.center - Vector2.ONE * isl.extent()) / px + Vector2.ONE * MAP_RESOLUTION * 0.5
 		var span := ceili(isl.extent() * 2.0 / px)
 		for y in range(maxi(int(lo.y), 0), mini(int(lo.y) + span, MAP_RESOLUTION)):

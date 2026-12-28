@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_test_names()
 	_test_artillery()
 	_test_relief()
+	_test_volcano()
 	_test_ai_matches()
 	print("FAILED: %d" % _failures if _failures else "All tests passed")
 	quit(1 if _failures else 0)
@@ -64,6 +65,7 @@ func _test_worlds() -> void:
 			var levels := {}
 			for i in w.islands.size():
 				var isl := w.islands[i]
+				check(isl.center.length() > isl.radius + w.volcano.radius + 20.0, "water around the volcano")
 				levels[isl.level] = true
 				check(not isl.neighbours.is_empty() and not isl.neighbours.has(isl), "has neighbours")
 				check(isl.neighbours.all(func(o: Island) -> bool: return o.neighbours.has(isl)), "neighbours are mutual")
@@ -155,6 +157,11 @@ func _test_ai_matches() -> void:
 		for s in 3:
 			var g := new_game(opponents, 300 + s)
 			g.hand_to_ai(g.player)
+			# Low, medium and high activity.
+			g.volcano_activity = s + 1
+			g._eruption_left = 10.0
+			var fireballs := [0]
+			g.erupted.connect(func(_b: Building) -> void: fireballs[0] += 1)
 			var t := 0.0
 			var lost := [0]
 			g.health_changed.connect(func(b: Building) -> void: lost[0] += int(b.health <= 0.0))
@@ -165,7 +172,7 @@ func _test_ai_matches() -> void:
 			for f in g.factions:
 				check(f.count_of(&"mine") >= 0, "counts stay valid")
 				check(f.resources >= 0.0, "no debt")
-			print("  %d opponents, seed %d: %.0f s, %d buildings lost, islands %s" % [opponents, s, t, lost[0], g.factions.map(func(f: Faction) -> int: return f.island_count)])
+			print("  %d opponents, seed %d: %.0f s, %d fireballs, %d buildings lost, islands %s" % [opponents, s, t, fireballs[0], lost[0], g.factions.map(func(f: Faction) -> int: return f.island_count)])
 			g.free()
 
 
@@ -263,4 +270,42 @@ func _test_relief() -> void:
 	for i in 1000:
 		g.simulate(0.05)
 	check(me.resources >= 50.0 and me.resources < 51.0, "just enough for a mine")
+	g.free()
+
+
+func _test_volcano() -> void:
+	print("volcano")
+	var g := new_game(1, 41)
+	var me := g.player
+	g._ais.clear()
+	for f in g.factions:
+		f.resources = 1e6
+		f.vehicle.place(Vector2(g.world.bounds, 0), Vector2.ZERO, g.world)
+	check(g.world.height_at(Vector2(25, 0)) > 40.0, "a tall mountain in the middle")
+	check(not g.try_build(&"mine", me, Vector2(70, 0)), "nobody builds on it")
+	for i in 3:
+		g.try_build(&"mine", g.factions[i % 2], site(g, g.world.islands[i]))
+	for i in 4000:
+		g.simulate(0.05)
+	check(g.buildings.size() == 3, "activity off: nothing happens")
+	g.volcano_activity = 3
+	g._eruption_left = 5.0
+	var hits: Array[float] = []
+	# In an array, because a lambda gets a copy of a plain number.
+	var t := [0.0]
+	g.erupted.connect(func(_b: Building) -> void: hits.append(t[0]))
+	while not g.buildings.is_empty() and t[0] < 300.0:
+		g.simulate(0.05)
+		t[0] += 0.05
+	check(g.buildings.is_empty() and me.island_count == 0, "fireballs destroy buildings and free islands")
+	check(hits.size() >= 3 and hits.size() <= 6, "one hit is enough (%d fireballs)" % hits.size())
+	check(not is_equal_approx(hits[1] - hits[0], hits[2] - hits[1]), "random times")
+	for activity in 4:
+		for i in 50:
+			var wait := Volcano.next_interval(activity)
+			check(wait > 5.0 and (activity > 0 or wait == INF), "waiting time")
+	# Trucks are led around the mountain.
+	var from := Vector2(-300, 5)
+	check(g.world.waypoint(from, Vector2(300, 0)).length() > g.world.volcano.radius, "detour")
+	check(g.world.waypoint(from, Vector2(-300, 300)) == Vector2(-300, 300), "no needless detour")
 	g.free()

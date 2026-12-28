@@ -5,6 +5,7 @@ extends CanvasLayer
 signal start_requested(opponents: int)
 signal create_requested
 signal join_requested
+signal settings_requested
 
 const MAX_OPPONENTS := 5
 
@@ -41,7 +42,9 @@ func _ready() -> void:
 	var join := UIKit.button("Join LAN game")
 	UIKit.on_press(join, func() -> void: join_requested.emit())
 	row.add_child(join)
-	row.add_child(UIKit.sound_button())
+	var settings := UIKit.button("Settings")
+	UIKit.on_press(settings, func() -> void: settings_requested.emit())
+	row.add_child(settings)
 
 
 func _select(count: int) -> void:

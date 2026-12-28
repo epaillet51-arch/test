@@ -68,20 +68,28 @@ static func text_field(text: String, hint: String, max_length: int) -> LineEdit:
 	return e
 
 
-## A row of numbers of which one is chosen.
+## A row of numbers of which one is chosen. The action gets that number.
 static func number_row(from: int, to: int, selected: int, action: Callable) -> HBoxContainer:
+	var texts: Array[String] = []
+	for i in range(from, to + 1):
+		texts.append(str(i))
+	return option_row(texts, selected - from, func(i: int) -> void: action.call(from + i), 84.0, 32)
+
+
+## A row of buttons of which one is chosen. The action gets its index.
+static func option_row(texts: Array[String], selected: int, action: Callable, width := 130.0, font_size := 24) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	var group := ButtonGroup.new()
-	for i in range(from, to + 1):
+	for i in texts.size():
 		var b := Button.new()
-		b.text = str(i)
+		b.text = texts[i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = i == selected
-		b.custom_minimum_size = Vector2(84, 76)
-		b.add_theme_font_size_override("font_size", 32)
+		b.custom_minimum_size = Vector2(width, 76)
+		b.add_theme_font_size_override("font_size", font_size)
 		b.add_theme_stylebox_override("pressed", box(ACCENT))
 		b.add_theme_stylebox_override("hover_pressed", box(ACCENT))
 		b.add_theme_color_override("font_pressed_color", Color("1b2a33"))

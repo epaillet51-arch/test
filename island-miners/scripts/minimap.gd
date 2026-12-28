@@ -18,6 +18,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	# Lines to the neighbours that your guns reach, and to those of the island
 	# you are at, to show what a gun there would reach.
+	draw_circle(mid, game.world.volcano.radius * k, Color("4a4340"))
+	draw_circle(mid, game.world.volcano.radius * k * 0.4, Color("ff7a1c"))
 	var here := game.world.island_near(game.player.vehicle.ground_pos(), 14.0)
 	for isl in game.world.islands:
 		var armed := isl.faction == game.player and isl.count_of(BuildingTypes.ARTILLERY) > 0

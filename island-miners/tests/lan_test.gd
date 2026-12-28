@@ -82,6 +82,8 @@ func ann() -> void:
 	press(main.start_screen, "Create LAN")
 	press(main.lobby, "4")
 	check(main.lan.capacity == 4, "creator chooses the number of players")
+	press(main.lobby, "High")
+	check(main.lan.volcano_activity == 3, "creator sets the volcano")
 	mark("created")
 	await until(func() -> bool: return main.lan.names.size() == 3, "two others join")
 	await wait(0.5)
@@ -104,6 +106,8 @@ func ann() -> void:
 		g.set_health(b, 40.0)
 		g.set_health(b, 0.0)
 	check(victim.faction == null, "bombed island is neutral")
+	g.erupt(g.buildings.values()[0])
+	await wait(0.5)
 	# Freeze the match and compare what both screens show.
 	for i in g.factions.size():
 		g.vehicles[i].throttle = 0.0
@@ -141,9 +145,13 @@ func bob() -> void:
 	main.hud.stick = Vector2.ZERO
 	var shots := []
 	g.fired.connect(func(_a: Building, _b: Building) -> void: shots.append(1))
+	check(g.volcano_activity == 3, "volcano setting reached the guest")
+	var eruptions := []
+	g.erupted.connect(func(_b: Building) -> void: eruptions.append(1))
 	mark("bob_drove")
 	await until(func() -> bool: return marked("state"), "host state")
 	var host: Array = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("state")))
+	check(not eruptions.is_empty(), "sees the eruption")
 	check(not shots.is_empty(), "sees the shelling")
 	# Same detour through JSON, which turns whole numbers into floats.
 	var here: Array = JSON.parse_string(JSON.stringify(summary()))
