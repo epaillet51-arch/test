@@ -98,7 +98,7 @@ func step(dt: float, world: World, others: Array[Vehicle]) -> void:
 	p += forward() * speed * dt
 
 	p = _push_out(p, world, others)
-	p = p.limit_length(world.bounds + 70.0)
+	p = p.limit_length(world.bounds + 130.0)
 
 	ground = world.height_at(p)
 	var bob := sin(_time * 1.9) * 0.09

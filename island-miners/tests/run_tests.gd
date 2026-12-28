@@ -86,7 +86,7 @@ func _test_vehicle_is_amphibious() -> void:
 	v.throttle = 1.0
 	var swam := false
 	var landed := false
-	for i in 2000:
+	for i in 4000:
 		var to := target.center - v.ground_pos()
 		v.steer = clampf(-wrapf(atan2(-to.x, -to.y) - v.yaw, -PI, PI) * 2.0, -1, 1)
 		v.step(0.03, g.world, g.vehicles)

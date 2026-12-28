@@ -2,7 +2,7 @@ class_name Island
 extends Node3D
 ## One island: terrain grid, ore level, ownership and the buildings on it.
 
-const CELL := 2.2
+const CELL := 3.5
 const SEA_FLOOR := -8.0
 const MAX_LEVEL := 5
 ## Ground whose normal points up less than this is rock: no building there.
@@ -44,7 +44,7 @@ func setup(i: int, c: Vector2, r: float, lvl: int, terrain_seed: int) -> void:
 	center = c
 	radius = r
 	level = lvl
-	slots = clampi(roundi(r / 6.5), 3, 6)
+	slots = clampi(roundi(r / 8.5), 6, 9)
 	position = Vector3(c.x, 0, c.y)
 	_make_heights(rng)
 	_make_mesh()
@@ -114,8 +114,8 @@ func claim(f: Faction) -> void:
 	var peak := _peak()
 	_flag.position = Vector3(peak.x - center.x, height_at(peak), peak.y - center.y)
 	add_child(_flag)
-	MeshKit.cylinder(_flag, 0.14, 0.1, 10.0, Color("e8e4da"), Vector3(0, 5, 0))
-	MeshKit.box(_flag, Vector3(3.6, 2.0, 0.12), f.color, Vector3(1.9, 8.8, 0))
+	MeshKit.cylinder(_flag, 0.2, 0.14, 15.0, Color("e8e4da"), Vector3(0, 7.5, 0))
+	MeshKit.box(_flag, Vector3(5.4, 3.0, 0.16), f.color, Vector3(2.9, 13.2, 0))
 
 
 ## Everything on the island is gone: anyone may claim it again.
@@ -143,7 +143,7 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 	_heights.resize(_n * _n)
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
-	noise.frequency = 0.035
+	noise.frequency = 0.0175
 	noise.fractal_octaves = 3
 	var peak := radius * rng.randf_range(0.14, 0.21)
 	for z in _n:
@@ -154,9 +154,9 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 			var h: float
 			if t > 0.0:
 				# Gentle beach first, then the hill.
-				h = t * 3.0 + peak * smoothstep(0.1, 1.0, t) + bump * 2.0 * smoothstep(0.15, 0.5, t)
+				h = t * 5.0 + peak * smoothstep(0.1, 1.0, t) + bump * 4.0 * smoothstep(0.15, 0.5, t)
 			else:
-				h = t * 16.0
+				h = t * 28.0
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
 
 
@@ -219,13 +219,13 @@ func _make_props(rng: RandomNumberGenerator) -> void:
 	var trunk := MeshKit.cylinder_mesh(0.22, 0.15, 1.6, 5)
 	var leaves := MeshKit.cylinder_mesh(1.25, 0.0, 3.0, 6)
 	var trees: Array[Transform3D] = []
-	for i in int(radius * 0.7):
+	for i in int(radius * 1.1):
 		_try_prop(trees, rng, 1.6, Vector2(0.8, 1.4))
 	_multimesh(trunk, Color("7a5535"), trees, Vector3(0, 0.7, 0))
 	_multimesh(leaves, Color("2f7d4a"), trees, Vector3(0, 2.9, 0))
 	# The richer the island, the more ore crystals you can see from afar.
 	var crystals: Array[Transform3D] = []
-	for i in level * 7:
+	for i in level * 12:
 		_try_prop(crystals, rng, 0.9, Vector2(0.6, 1.4))
 	_multimesh(MeshKit.cylinder_mesh(0.55, 0.0, 2.2, 5), Color("ffc23a"), crystals, Vector3(0, 0.8, 0), 0.35)
 
@@ -262,8 +262,8 @@ func _make_label() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 64
 	_label.outline_size = 18
-	_label.pixel_size = 0.045
-	_label.position = Vector3(0, height_at(_peak()) + 15.0, 0)
+	_label.pixel_size = 0.075
+	_label.position = Vector3(0, height_at(_peak()) + 24.0, 0)
 	add_child(_label)
 
 

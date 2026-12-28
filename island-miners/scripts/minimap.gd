@@ -13,7 +13,7 @@ func _draw() -> void:
 	draw_style_box(UIKit.box(UIKit.PANEL), Rect2(Vector2.ZERO, size))
 	if game == null:
 		return
-	var k := (size.x * 0.5 - 6.0) / (game.world.bounds + 45.0)
+	var k := (size.x * 0.5 - 6.0) / (game.world.bounds + 85.0)
 	var mid := size * 0.5
 	var font := get_theme_default_font()
 	# Lines to the neighbours that your guns reach, and to those of the island
@@ -33,7 +33,7 @@ func _draw() -> void:
 		var ink := Color("10202a") if col.get_luminance() > 0.35 else Color.WHITE
 		draw_string(font, p + Vector2(-10, 6), str(isl.level), HORIZONTAL_ALIGNMENT_CENTER, 20, 16, ink)
 	for v in game.vehicles:
-		_arrow(mid + v.ground_pos().limit_length(game.world.bounds + 40.0) * k, v.yaw, v.faction)
+		_arrow(mid + v.ground_pos().limit_length(game.world.bounds + 80.0) * k, v.yaw, v.faction)
 
 
 func _arrow(p: Vector2, yaw: float, f: Faction) -> void:

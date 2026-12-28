@@ -3,7 +3,7 @@ extends Node3D
 ## Lays out and builds the archipelago and answers terrain questions about it.
 
 const SEA_FLOOR := Island.SEA_FLOOR
-const MAP_RESOLUTION := 384
+const MAP_RESOLUTION := 640
 
 var islands: Array[Island] = []
 ## Distance from the origin that contains every island.
@@ -23,13 +23,13 @@ static func make_layout(world_seed: int, competitors: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	var total := island_total(competitors)
-	var layout := {"bounds": 75.0 * sqrt(total), "starts": competitors, "islands": []}
+	var layout := {"bounds": 150.0 * sqrt(total), "starts": competitors, "islands": []}
 
 	# Equal starting islands, evenly spread on a circle.
 	var spin := rng.randf() * TAU
 	for i in competitors:
 		var c := Vector2.from_angle(spin + TAU * i / competitors) * float(layout.bounds) * 0.62
-		layout.islands.append([c, 28.0, 2, rng.randi()])
+		layout.islands.append([c, 56.0, 2, rng.randi()])
 
 	# One rich island for certain, then a random mix that leans towards poor.
 	var levels: Array[int] = [5]
@@ -41,7 +41,7 @@ static func make_layout(world_seed: int, competitors: int) -> Dictionary:
 
 
 static func _place_somewhere(layout: Dictionary, lvl: int, rng: RandomNumberGenerator) -> void:
-	var r := rng.randf_range(24.0, 38.0)
+	var r := rng.randf_range(48.0, 76.0)
 	while true:
 		for attempt in 60:
 			var c := Vector2.from_angle(rng.randf() * TAU) * float(layout.bounds) * sqrt(rng.randf())
@@ -54,7 +54,7 @@ static func _place_somewhere(layout: Dictionary, lvl: int, rng: RandomNumberGene
 
 static func _is_clear(layout: Dictionary, c: Vector2, r: float) -> bool:
 	for isl: Array in layout.islands:
-		if c.distance_to(isl[0]) < (r + float(isl[1])) * 1.3 + 22.0:
+		if c.distance_to(isl[0]) < (r + float(isl[1])) * 1.3 + 44.0:
 			return false
 	return true
 
@@ -129,7 +129,7 @@ func landing_spot(isl: Island) -> Vector2:
 
 
 func _make_water() -> void:
-	var map_size := (bounds + 80.0) * 2.0
+	var map_size := (bounds + 140.0) * 2.0
 	var img := Image.create_empty(MAP_RESOLUTION, MAP_RESOLUTION, false, Image.FORMAT_R8)
 	img.fill(Color.BLACK)
 	var px := map_size / MAP_RESOLUTION
@@ -147,10 +147,10 @@ func _make_water() -> void:
 	mat.set_shader_parameter("ground_map", ImageTexture.create_from_image(img))
 	mat.set_shader_parameter("map_size", map_size)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * (map_size + 1600.0)
+	plane.size = Vector2.ONE * (map_size + 3000.0)
 	# Some subdivision keeps interpolation precise on mobile GPUs.
-	plane.subdivide_width = 24
-	plane.subdivide_depth = 24
+	plane.subdivide_width = 40
+	plane.subdivide_depth = 40
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
 	mi.material_override = mat

@@ -2,7 +2,7 @@ class_name Shell
 extends Node3D
 ## An artillery shell in flight. Game moves it and handles the hit.
 
-const SPEED := 48.0
+const SPEED := 80.0
 
 var target_id: int
 

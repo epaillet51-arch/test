@@ -63,7 +63,7 @@ static func _make_3d(id: StringName) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = STREAMS[id]
 	p.unit_size = 18.0
-	p.max_distance = 140.0
+	p.max_distance = 220.0
 	return p
 
 

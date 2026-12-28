@@ -15,7 +15,7 @@ signal ended(reason: String)
 const PORT := 24640
 const DISCOVERY_PORT := 24641
 ## Raise this when devices with the old version could no longer play along.
-const PROTOCOL := 2
+const PROTOCOL := 3
 const QUERY := "island-miners?"
 const REPLY := "island-miners!"
 const MIN_PLAYERS := 2

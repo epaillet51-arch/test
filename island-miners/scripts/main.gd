@@ -31,7 +31,7 @@ func _ready() -> void:
 	add_child(Sound.make_loop(&"sea", -20.0))
 	_make_environment()
 	_camera = Camera3D.new()
-	_camera.far = 1200.0
+	_camera.far = 2500.0
 	_camera.fov = 62.0
 	add_child(_camera)
 	_make_marker()
@@ -110,7 +110,7 @@ func _process(delta: float) -> void:
 	if hud == null:
 		_menu_angle += delta * 0.05
 		var r := game.world.bounds * 0.85
-		_camera.position = Vector3(cos(_menu_angle) * r, 48, sin(_menu_angle) * r)
+		_camera.position = Vector3(cos(_menu_angle) * r, 85, sin(_menu_angle) * r)
 		_camera.look_at(Vector3(0, -5, 0))
 		return
 	if get_tree().paused:
@@ -293,7 +293,7 @@ func _make_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
 	env.fog_light_color = Color("bfe3ee")
-	env.fog_density = 0.0011
+	env.fog_density = 0.0006
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
