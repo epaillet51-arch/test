@@ -69,6 +69,11 @@ mine can be built there.
    then use Project > Export > Android, or:
    `mkdir -p build && godot --headless --export-debug Android build/island-miners.apk`
 
+To publish an APK on GitHub: **Actions > Release APK > Run workflow**. It tests,
+builds and creates a release for the version in `project.godot`. For updates that
+install over the previous one, store the signing key, base64-encoded, in the
+repository secret `ANDROID_DEBUG_KEYSTORE_BASE64`.
+
 Tests, after `godot --headless --import`:
 
 - `godot --headless --script tests/run_tests.gd` checks rules, maps and AI.
