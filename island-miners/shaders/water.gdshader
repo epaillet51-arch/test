@@ -47,7 +47,7 @@ void fragment() {
 
 	// Clear in the shallows; the bottom fades out as it gets deeper.
 	float murk = 1.0 - exp(-depth * 0.5);
-	vec3 col = mix(shallow_color, deep_color, smoothstep(0.8, 6.5, depth));
+	vec3 col = mix(shallow_color, deep_color, smoothstep(0.6, 6.5, depth));
 	col *= 0.92 + patchy * 0.16;
 	// Light shines through the swell just before it breaks.
 	col += vec3(0.05, 0.16, 0.13) * zone * smoothstep(0.55, 0.85, roll) * (1.0 - crest);
@@ -57,7 +57,9 @@ void fragment() {
 	float glance = pow(1.0 - clamp(dot(up, VIEW), 0.0, 1.0), 4.0);
 	NORMAL = up;
 	ALBEDO = mix(col, vec3(0.93, 0.96, 0.96), foam * 0.9);
-	ALPHA = max(max(mix(0.16, 0.97, murk), glance * 0.8), foam * 0.9);
+	ALPHA = max(max(mix(0.16, 1.0, max(murk, smoothstep(3.0, 6.0, depth))), glance * 0.8), foam * 0.9);
+	// Thins out to nothing at the waterline.
+	ALPHA *= smoothstep(0.0, 0.16, depth);
 	ROUGHNESS = mix(0.14, 0.9, foam);
 	SPECULAR = 0.5;
 }

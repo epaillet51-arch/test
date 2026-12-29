@@ -100,6 +100,8 @@ void fragment() {
 		col *= 1.0 + net * 0.55 * smoothstep(0.1, -0.5, h) * smoothstep(-5.0, -1.5, h);
 #endif
 	}
+	// The deeper, the more the bottom takes on the colour of the sea.
+	col = mix(vec3(0.02, 0.17, 0.27), col, min(exp(h * 0.42), 1.0));
 	// Hollows get less light from the sky.
 	col *= mix(0.72, 1.08, COLOR.r);
 

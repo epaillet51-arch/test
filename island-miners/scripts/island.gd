@@ -213,11 +213,16 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 				# The beach.
 				h += minf(t * radius * 0.1, 1.6) + maxf(t - 0.3, 0.0) * 2.0
 			else:
-				# Shallows, then the edge of the shelf.
-				h = t * 12.0 - maxf(-t - 0.12, 0.0) * 30.0
+				h = _sea_bed(-t / 0.44)
 				if kind == Kind.ATOLL and d < 0.7:
 					h = maxf(h, -2.2 + f)
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
+
+
+## Depth of the bottom, from the shore (0) to where the deep sea begins (1). It
+## slopes down ever steeper, without an edge that would show through the water.
+static func _sea_bed(out: float) -> float:
+	return (SEA_FLOOR - 0.5) * (0.3 * out + 0.7 * out * out)
 
 
 ## Grid corners lie on whole multiples of CELL, for every island alike. So the
