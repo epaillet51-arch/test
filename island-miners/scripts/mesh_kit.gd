@@ -3,7 +3,11 @@ class_name MeshKit
 
 static var _materials: Dictionary = {}
 static var _grounds: Array[ShaderMaterial] = []
+static var _worn: Array[WeakRef] = []
 static var _rock: ArrayMesh
+static var _parts: Dictionary[StringName, Mesh] = {}
+static var _ores: Array[ShaderMaterial] = []
+static var _paints: Dictionary[Color, ShaderMaterial] = {}
 static var _rock_material: StandardMaterial3D
 
 
@@ -77,10 +81,23 @@ static func ground_material(volcanic: bool) -> ShaderMaterial:
 	return _grounds[int(volcanic)]
 
 
+## A copy for one island, which adds its own wear.
+static func worn_ground_material() -> ShaderMaterial:
+	var m: ShaderMaterial = ground_material(false).duplicate()
+	# Islands come and go with each match; forget the ones that are gone.
+	_worn = _worn.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
+	_worn.append(weakref(m))
+	return m
+
+
 ## Switches the ground to the chosen graphics setting, also while in use.
 static func apply_graphics() -> void:
+	var shader: Shader = preload("res://shaders/ground_high.gdshader") if Settings.high_graphics else preload("res://shaders/ground_low.gdshader")
 	for m in _grounds:
-		m.shader = preload("res://shaders/ground_high.gdshader") if Settings.high_graphics else preload("res://shaders/ground_low.gdshader")
+		m.shader = shader
+	for w in _worn:
+		if w.get_ref():
+			w.get_ref().shader = shader
 
 
 static func rock_material() -> StandardMaterial3D:
@@ -117,3 +134,51 @@ static func rock_mesh() -> ArrayMesh:
 		st.generate_normals()
 		_rock = st.commit()
 	return _rock
+
+
+## A mesh made in Blender by tools/make_models.py: Body, Wheel or Propeller of
+## the truck, Ore or OreFar.
+static func part(id: StringName) -> Mesh:
+	if _parts.is_empty():
+		for scene: PackedScene in [preload("res://models/truck.glb"), preload("res://models/ore.glb")]:
+			var root := scene.instantiate()
+			for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				_parts[mi.name] = mi.mesh
+			root.free()
+	return _parts[id]
+
+
+static func truck_material(color: Color) -> ShaderMaterial:
+	if not _paints.has(color):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/truck.gdshader")
+		m.set_shader_parameter("albedo_tex", preload("res://models/truck_albedo.png"))
+		m.set_shader_parameter("orm_tex", preload("res://models/truck_orm.png"))
+		m.set_shader_parameter("normal_tex", preload("res://models/truck_normal.png"))
+		m.set_shader_parameter("paint", color)
+		_paints[color] = m
+	return _paints[color]
+
+
+static func ore_material(detailed := true) -> ShaderMaterial:
+	if _ores.is_empty():
+		for textures: Array in [
+			[preload("res://models/ore_far_albedo.png"), preload("res://models/ore_far_orm.png"), preload("res://models/ore_far_normal.png")],
+			[preload("res://models/ore_albedo.png"), preload("res://models/ore_orm.png"), preload("res://models/ore_normal.png")]]:
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://shaders/ore.gdshader")
+			m.set_shader_parameter("albedo_tex", textures[0])
+			m.set_shader_parameter("orm_tex", textures[1])
+			m.set_shader_parameter("normal_tex", textures[2])
+			_ores.append(m)
+	return _ores[int(detailed)]
+
+
+static func ore(parent: Node3D, pos: Vector3, size: float, turn := 0.0) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = part(&"Ore")
+	mi.material_override = ore_material()
+	mi.position = pos
+	mi.rotation.y = turn
+	mi.scale = Vector3.ONE * size
+	parent.add_child(mi)

@@ -75,6 +75,8 @@ func _plant(i: int, cell: Vector2i, isl: Island) -> void:
 
 
 func _is_free(p: Vector2, isl: Island) -> bool:
+	if isl.is_worn(p):
+		return false
 	for b in isl.buildings:
 		if p.distance_squared_to(Vector2(b.position.x, b.position.z)) < 16.0:
 			return false

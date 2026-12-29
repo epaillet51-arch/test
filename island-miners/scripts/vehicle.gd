@@ -162,38 +162,24 @@ func _animate(dt: float) -> void:
 
 
 func _build_model() -> void:
-	var c := faction.color
-	var dark := Color("2b3036")
-	# Hull with a pointed bow (front is -Z).
-	MeshKit.box(self, Vector3(2.3, 0.9, 3.8), c, Vector3(0, 1.15, 0.5))
-	var bow := MeshKit.prism(self, Vector3(2.3, 1.5, 0.9), c, Vector3(0, 1.15, -2.15), Vector3(-90, 0, 0))
-	bow.name = "Bow"
-	MeshKit.box(self, Vector3(2.6, 0.22, 4.0), Color("f0ede4"), Vector3(0, 1.65, 0.45))
-	# Cabin.
-	MeshKit.box(self, Vector3(1.8, 1.0, 1.5), c.lightened(0.15), Vector3(0, 2.2, -0.3))
-	MeshKit.box(self, Vector3(1.84, 0.5, 1.1), dark, Vector3(0, 2.35, -0.3))
-	MeshKit.box(self, Vector3(1.5, 0.5, 1.54), dark, Vector3(0, 2.35, -0.3))
-	# Cargo of ore, exhaust and lamps.
-	MeshKit.box(self, Vector3(1.7, 0.5, 1.5), dark, Vector3(0, 1.95, 1.45))
-	MeshKit.cylinder(self, 0.7, 0.2, 0.5, Color("ffc23a"), Vector3(0, 2.35, 1.45), Vector3.ZERO, 6)
-	MeshKit.cylinder(self, 0.09, 0.09, 1.3, dark, Vector3(0.8, 2.5, 0.65))
-	for x in [-0.6, 0.6]:
-		var lamp := MeshKit.box(self, Vector3(0.3, 0.2, 0.1), Color.WHITE, Vector3(x, 1.88, -1.6))
-		lamp.material_override = MeshKit.material(Color("fff3c4"), 1.0)
-	for x in [-1.25, 1.25]:
+	# Modelled in Blender, see tools/make_models.py. Front is -Z.
+	_add_part(&"Body", self, Vector3.ZERO)
+	MeshKit.ore(self, Vector3(-0.25, 1.80, 1.75), 0.62, 0.4)
+	MeshKit.ore(self, Vector3(0.28, 1.76, 1.20), 0.55, 2.7)
+	for x in [-1.13, 1.13]:
 		for z in [-1.2, 0.5, 2.0]:
-			var w := Node3D.new()
-			w.position = Vector3(x, 0.6, z)
-			add_child(w)
-			MeshKit.cylinder(w, 0.6, 0.6, 0.45, dark, Vector3.ZERO, Vector3(0, 0, 90), 10)
-			MeshKit.box(w, Vector3(0.5, 0.75, 0.2), Color("c9c5bb"), Vector3.ZERO)
-			_wheels.append(w)
-	_propeller = Node3D.new()
-	_propeller.position = Vector3(0, 0.75, 2.6)
-	add_child(_propeller)
-	MeshKit.box(_propeller, Vector3(1.0, 0.18, 0.08), Color("d8b15a"), Vector3.ZERO)
-	MeshKit.box(_propeller, Vector3(0.18, 1.0, 0.08), Color("d8b15a"), Vector3.ZERO)
+			_wheels.append(_add_part(&"Wheel", self, Vector3(x, 0.6, z)))
+	_propeller = _add_part(&"Propeller", self, Vector3(0, 0.80, 2.76))
 	_build_wake()
+
+
+func _add_part(id: StringName, parent: Node3D, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshKit.part(id)
+	mi.material_override = MeshKit.truck_material(faction.color)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
 
 
 func _make_name_tag() -> void:

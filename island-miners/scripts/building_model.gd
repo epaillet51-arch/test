@@ -39,7 +39,7 @@ static func _mine(p: Node3D, color: Color) -> Node3D:
 	MeshKit.box(wheel, Vector3(0.3, 2.3, 0.4), color, Vector3.ZERO)
 	MeshKit.box(p, Vector3(1.8, 1.7, 2.6), CONCRETE.darkened(0.15), Vector3(1.5, 1.1, -0.4))
 	MeshKit.prism(p, Vector3(2.2, 1.0, 3.0), color, Vector3(1.5, 2.45, -0.4))
-	MeshKit.cylinder(p, 0.9, 0.1, 0.9, ORE, Vector3(1.2, 0.7, 1.9), Vector3.ZERO, 6)
+	MeshKit.ore(p, Vector3(1.1, 0.25, 1.95), 0.85, 0.6)
 	return wheel
 
 

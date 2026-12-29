@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_relief()
 	_test_volcano()
 	_test_winning_and_losing()
+	_test_wear()
 	_test_ai_matches()
 	print("FAILED: %d" % _failures if _failures else "All tests passed")
 	quit(1 if _failures else 0)
@@ -358,4 +359,33 @@ func _test_winning_and_losing() -> void:
 	for i in 100:
 		g.simulate(0.05)
 	check(not g.player.is_out, "early bad luck is not the end")
+	g.free()
+
+
+func _test_wear() -> void:
+	print("wear")
+	var g := new_game(0, 61)
+	var isl := g.world.islands[0]
+	g.player.resources = 1e6
+	var first := site(g, isl)
+	check(not isl.is_worn(first), "untouched ground")
+	g.try_build(&"mine", g.player, first)
+	check(isl.is_worn(first), "bare ground at a building")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var second := g.find_site(isl, rng)
+	g.try_build(&"refinery", g.player, second)
+	var on_path := 0
+	for i in 21:
+		var p := first.lerp(second, i / 20.0)
+		var side := (second - first).orthogonal().normalized()
+		for k in range(-5, 6):
+			if isl.is_worn(p + side * k):
+				on_path += 1
+				break
+	check(on_path >= 14, "a path joins the buildings (%d of 21)" % on_path)
+	var before := g.world.height_at(second)
+	g.set_health(isl.buildings[1], 0.0)
+	check(isl.is_worn(second), "a crater remains")
+	check(g.world.height_at(second) == before and g.site_problem(&"mine", g.player, second) == "", "craters can be built on")
 	g.free()

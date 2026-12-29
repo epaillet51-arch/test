@@ -72,6 +72,36 @@ def sea():
     save("sea", band_noise(len(s), 80, 500) * swell + 0.25 * band_noise(len(s), 900, 2500) * swell ** 3, 0.6)
 
 
+def surf():
+    # Two waves break and draw back through the sand. Loops.
+    s = t(11.0)
+    out = 0.12 * band_noise(len(s), 200, 1500)
+    for start, volume in [(0.6, 1.0), (6.0, 0.8)]:
+        age = (s - start) % 11.0
+        crash = np.minimum(age / 0.9, 1) ** 2 * np.exp(-age * 0.85)
+        hiss = np.minimum(age / 2.0, 1) ** 2 * np.exp(-age * 0.75)
+        out += volume * (crash * band_noise(len(s), 90, 900) + 0.7 * hiss * band_noise(len(s), 1500, 5000))
+    save("surf", out, 0.7)
+
+
+def gull():
+    # A few falling "kyow" calls, each shorter than the one before.
+    out = np.zeros(int(RATE * 2.2))
+    for start, length, pitch, volume in [(0.0, 0.62, 1.0, 0.8), (0.68, 0.42, 1.08, 1.0), (1.14, 0.34, 1.05, 0.8), (1.52, 0.3, 1.0, 0.55)]:
+        s = t(length)
+        u = s / length
+        freq = pitch * (820 + 620 * np.sin(np.pi * np.minimum(u * 1.5 + 0.12, 1)) - 260 * u) * (1 + 0.012 * np.sin(2 * np.pi * 34 * s))
+        phase = 2 * np.pi * np.cumsum(freq) / RATE
+        x = sum(a * np.sin(phase * (k + 1)) for k, a in enumerate((0.7, 1.0, 0.55, 0.3, 0.12)))
+        x *= np.sin(np.pi * u) ** 0.6 * volume
+        i = int(start * RATE)
+        out[i:i + len(x)] += x
+    # A little echo over the water.
+    d = int(0.19 * RATE)
+    out[d:] += 0.22 * out[:-d]
+    save("gull", fade_out(out), 0.55)
+
+
 def splash():
     s = t(0.8)
     x = band_noise(len(s), 250, 2200) * np.exp(-s * 6) * np.minimum(s / 0.02, 1)
@@ -118,3 +148,5 @@ if __name__ == "__main__":
     save("join", tune([(0, G, 0.8), (0.12, C * 2, 1)], 8, 0.4), 0.5)
     save("win", tune([(0, C, 1), (0.15, E, 1), (0.3, G, 1), (0.45, C * 2, 1), (0.7, A, 0.8), (0.85, C * 2, 1), (0.85, E, 0.7), (0.85, G, 0.7)], 3, 1.4), 0.7)
     save("lose", tune([(0, G / 2, 1), (0.22, E / 2, 1), (0.44, D / 2, 1), (0.7, C / 2, 1)], 3.5, 1.1), 0.6)
+    surf()
+    gull()

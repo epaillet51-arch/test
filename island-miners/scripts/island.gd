@@ -43,6 +43,8 @@ var _origin: Vector2
 var _heights: PackedFloat32Array
 var _mixes: PackedColorArray
 var _label: Label3D
+var _ground: MeshInstance3D
+var _wear: Wear
 var _flag: Node3D
 var _props: Array[MultiMeshInstance3D] = []
 
@@ -91,6 +93,30 @@ func ground_info(p: Vector2) -> Color:
 	var z := clampi(int(g.y), 0, _n - 1)
 	var m := _mixes[z * _n + x]
 	return Color(m.r, m.g, 1.0 - _normal(x, z).y)
+
+
+## Trodden ground, paths and craters. Made when something first happens here.
+func wear() -> Wear:
+	if _wear == null:
+		_wear = Wear.new(_origin, (_n - 1) * CELL)
+		_ground.material_override = _wear.material
+	return _wear
+
+
+func is_worn(p: Vector2) -> bool:
+	return _wear != null and _wear.at(p) > 0.3
+
+
+## Bare ground at a new building, and a path to the closest other one.
+func wear_in(b: Building, world: World) -> void:
+	wear().clear(b.ground_pos(), 8.5 if b.type == BuildingTypes.MINE else 6.0)
+	var closest: Building = null
+	for o in buildings:
+		if o != b and (closest == null or o.ground_pos().distance_to(b.ground_pos()) < closest.ground_pos().distance_to(b.ground_pos())):
+			closest = o
+	if closest:
+		_wear.path(b.ground_pos(), closest.ground_pos(), world)
+	_wear.upload()
 
 
 ## Half the side of the square covered by the terrain grid.
@@ -155,7 +181,7 @@ func make_neutral() -> void:
 	_flag = null
 
 
-## Removes trees and crystals that stand where a building goes.
+## Removes trees and ore that stand where a building goes.
 func clear_props(p: Vector2, r: float) -> void:
 	for mmi in _props:
 		var mm := mmi.multimesh
@@ -167,7 +193,7 @@ func clear_props(p: Vector2, r: float) -> void:
 
 func _make_heights(rng: RandomNumberGenerator) -> void:
 	_n = ceili(radius * 1.75 * 2.0 / CELL) + 1
-	_origin = center - Vector2.ONE * (_n - 1) * CELL * 0.5
+	_origin = _grid_origin()
 	_heights.resize(_n * _n)
 	var broad := _noise(rng, 0.0125, 2)
 	var fine := _noise(rng, 0.05, 2)
@@ -213,11 +239,33 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 				# The beach.
 				h += minf(t * radius * 0.1, 1.6) + maxf(t - 0.3, 0.0) * 2.0
 			else:
-				# Shallows, then the edge of the shelf.
-				h = t * 12.0 - maxf(-t - 0.12, 0.0) * 30.0
+				h = _sea_bed(-t / 0.44)
 				if kind == Kind.ATOLL and d < 0.7:
 					h = maxf(h, -2.2 + f)
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
+
+
+## Depth of the bottom, from the shore (0) to where the deep sea begins (1). It
+## slopes down ever steeper, without an edge that would show through the water.
+static func _sea_bed(out: float) -> float:
+	return (SEA_FLOOR - 0.5) * (0.3 * out + 0.7 * out * out)
+
+
+## Grid corners lie on whole multiples of CELL, for every island alike. So the
+## water's depth map can hold exactly these corners.
+func _grid_origin() -> Vector2:
+	return ((center - Vector2.ONE * (_n - 1) * CELL * 0.5) / CELL).round() * CELL
+
+
+## Writes the heights into a map of `size` x `size` corners around the origin.
+func add_to_map(map: PackedFloat32Array, size: int) -> void:
+	var first := Vector2i((_origin / CELL).round()) + Vector2i.ONE * (size >> 1)
+	for z in _n:
+		var row := (first.y + z) * size + first.x
+		for x in _n:
+			var h := _heights[z * _n + x]
+			if h > SEA_FLOOR and h > map[row + x]:
+				map[row + x] = h
 
 
 static func _noise(rng: RandomNumberGenerator, frequency: float, octaves: int) -> FastNoiseLite:
@@ -260,9 +308,9 @@ func _make_mesh() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, _ground_material())
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	add_child(mi)
+	_ground = MeshInstance3D.new()
+	_ground.mesh = mesh
+	add_child(_ground)
 
 
 func _ground_material() -> Material:
@@ -319,11 +367,13 @@ func _make_props(rng: RandomNumberGenerator) -> void:
 		_try_prop(boulders, rng, Vector2(1.5, 99.0), Vector2(0.4, 1.6), func(p: Vector2) -> bool: return _normal_at_cell(p).y < 0.95, 0.72)
 	if not boulders.is_empty():
 		_multimesh(MeshKit.rock_mesh(), MeshKit.rock_material(), boulders, Vector3.ZERO, SMALL_RANGE)
-	# The richer the island, the more ore crystals you can see from afar.
-	var crystals: Array[Transform3D] = []
-	for i in level * 12:
-		_try_prop(crystals, rng, Vector2(0.9, 99.0), Vector2(0.6, 1.4), func(_p: Vector2) -> bool: return true)
-	_multimesh(MeshKit.cylinder_mesh(0.55, 0.0, 2.2, 5), MeshKit.material(Color("ffc23a"), 0.35), crystals, Vector3(0, 0.8, 0))
+	# The richer the island, the more ore you can see from afar.
+	var ores: Array[Transform3D] = []
+	for i in level * 9:
+		_try_prop(ores, rng, Vector2(0.9, 99.0), Vector2(0.8, 1.7), func(_p: Vector2) -> bool: return true)
+	var near := DETAIL_RANGE[0 if Settings.high_graphics else 1]
+	_multimesh(MeshKit.part(&"Ore"), MeshKit.ore_material(), ores, Vector3.DOWN * 0.2, near)
+	_multimesh(MeshKit.part(&"OreFar"), MeshKit.ore_material(false), ores, Vector3.DOWN * 0.2, 0.0, near)
 	_make_rocks(rng)
 
 

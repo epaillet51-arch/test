@@ -42,7 +42,7 @@ static func _cone(c: float) -> float:
 
 func _make_heights(rng: RandomNumberGenerator) -> void:
 	_n = ceili(radius * 1.5 * 2.0 / CELL) + 1
-	_origin = center - Vector2.ONE * (_n - 1) * CELL * 0.5
+	_origin = _grid_origin()
 	_heights.resize(_n * _n)
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
@@ -55,7 +55,7 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 			# The shore is ragged, the crater is round.
 			var c := p.distance_to(center) / radius
 			c += noise.get_noise_2dv(p) * 0.22 * smoothstep(CRATER, 0.6, c)
-			var h := _cone(c) + (1.0 - c) * 4.0 if c < 1.0 else (1.0 - c) * 28.0
+			var h := _cone(c) + (1.0 - c) * 4.0 if c < 1.0 else _sea_bed((c - 1.0) / 0.36)
 			if c < CRATER:
 				h -= CRATER_DEPTH * smoothstep(CRATER, CRATER * 0.55, c)
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
