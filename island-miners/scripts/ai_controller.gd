@@ -30,6 +30,8 @@ func step(dt: float) -> void:
 	var v := _me.vehicle
 	v.throttle = 0.0
 	v.steer = 0.0
+	if _me.is_out:
+		return
 	if _pause > 0.0:
 		_pause -= dt
 		return
@@ -41,7 +43,7 @@ func step(dt: float) -> void:
 	if dist < REACH:
 		if _game.try_build(_type, _me, _spot):
 			_island = null
-			_pause = _rng.randf_range(3.0, 6.0)
+			_pause = _rng.randf_range(2.0, 4.0)
 		return
 	_drive(dt, dist)
 
@@ -50,7 +52,7 @@ func _choose_target() -> bool:
 	_island = null
 	var best := 0.0
 	for isl in _game.world.islands:
-		if isl.faction != null and isl.faction != _me or not isl.has_free_slot():
+		if isl.faction != null and isl.faction != _me:
 			continue
 		for type in BuildingTypes.ORDER:
 			var value := _value_of(type, isl) * _rng.randf_range(0.85, 1.15)
@@ -69,20 +71,25 @@ func _choose_target() -> bool:
 ## Income gained (plus a bonus for taking new land) per second of effort.
 func _value_of(type: StringName, isl: Island) -> float:
 	var data := BuildingTypes.DATA[type]
+	if not isl.has_free_slot(type):
+		return 0.0
 	if data.has("max_per_island") and isl.count_of(type) >= data.max_per_island:
 		return 0.0
 	var gain := 0.0
 	match type:
 		BuildingTypes.MINE:
-			gain = isl.mine_rate() + (1.0 if isl.faction == null else 0.0)
+			gain = isl.mine_rate()
 		BuildingTypes.REFINERY:
 			gain = isl.output() / isl.boost() * float(data.island_boost)
 		BuildingTypes.WORKSHOP:
 			gain = 0.8 if isl.faction == _me and _me.count_of(type) < 2 else 0.0
 		BuildingTypes.ARTILLERY:
 			# Only worth it with an economy behind it and somebody to shoot at.
-			if _me.count_of(BuildingTypes.MINE) >= 3 and _me.count_of(type) < 3:
-				gain = 0.7 * mini(_game.targets_from(isl, _me).size(), 5)
+			if _me.count_of(BuildingTypes.MINE) >= 3:
+				gain = mini(_game.targets_from(isl, _me).size(), 5)
+	if isl.faction == null:
+		# Any building claims the island, so the cheapest one will do.
+		gain += 3.0
 	var missing := _game.cost_for(type, _me) - _me.resources
 	var wait := 0.0
 	if missing > 0.0:

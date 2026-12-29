@@ -22,7 +22,7 @@ const DATA: Dictionary[StringName, Dictionary] = {
 	MINE: {
 		"name": "Mine",
 		"cost": 50.0,
-		"cost_growth": 1.13,
+		"cost_growth": 1.1,
 		"ore_per_level": 0.5,
 	},
 	REFINERY: {
@@ -42,10 +42,10 @@ const DATA: Dictionary[StringName, Dictionary] = {
 	ARTILLERY: {
 		"name": "Artillery",
 		"cost": 220.0,
-		"cost_growth": 1.35,
-		"damage": 20.0,
-		"reload": 6.0,
-		"max_per_island": 1,
+		"cost_growth": 1.12,
+		"damage": 25.0,
+		"reload": 5.0,
+		"max_per_island": 3,
 	},
 }
 

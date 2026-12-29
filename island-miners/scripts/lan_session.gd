@@ -15,7 +15,7 @@ signal ended(reason: String)
 const PORT := 24640
 const DISCOVERY_PORT := 24641
 ## Raise this when devices with the old version could no longer play along.
-const PROTOCOL := 4
+const PROTOCOL := 5
 const QUERY := "island-miners?"
 const REPLY := "island-miners!"
 const MIN_PLAYERS := 2
@@ -343,6 +343,7 @@ func attach(g: Game) -> void:
 	if is_host:
 		game.built.connect(_on_built)
 		game.fired.connect(_on_fired)
+		game.eliminated.connect(_on_eliminated)
 		game.erupted.connect(_on_erupted)
 		game.health_changed.connect(_on_health_changed)
 	else:
@@ -457,6 +458,18 @@ func _on_fired(gun: Building, target: Building) -> void:
 func _fired(gun_id: int, target_id: int) -> void:
 	if game and game.buildings.has(gun_id) and game.buildings.has(target_id):
 		game.fire(game.buildings[gun_id], game.buildings[target_id])
+
+
+func _on_eliminated(f: Faction) -> void:
+	for id in _peers:
+		if id > 1:
+			_eliminated.rpc_id(id, f.index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _eliminated(faction_index: int) -> void:
+	if game:
+		game.eliminate(game.factions[faction_index])
 
 
 func _on_erupted(target: Building) -> void:

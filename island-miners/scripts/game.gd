@@ -7,6 +7,7 @@ signal finished
 signal fired(gun: Building, target: Building)
 signal health_changed(building: Building)
 signal erupted(target: Building)
+signal eliminated(faction: Faction)
 ## A building was placed, by anyone.
 signal built(type: StringName, faction: Faction, spot: Vector2, facing: float)
 ## Replica only: the local player wants to build; the host decides.
@@ -80,7 +81,9 @@ static func solo_roster(opponents: int) -> Array:
 ## An AI drives this truck from now on.
 func hand_to_ai(f: Faction) -> void:
 	f.is_human = false
-	if not is_replica:
+	if f.is_out:
+		_remove_truck(f)
+	elif not is_replica:
 		_ais.append(AIController.new(self, f, randi()))
 
 
@@ -108,10 +111,11 @@ func simulate(dt: float) -> void:
 	if not is_replica:
 		_step_artillery(dt)
 		_step_volcano(dt)
+		_check_eliminations()
 
 
 func current_income(f: Faction) -> float:
-	if f.count_of(BuildingTypes.MINE) == 0 and f.resources < cost_for(BuildingTypes.MINE, f):
+	if not f.is_out and f.count_of(BuildingTypes.MINE) == 0 and f.resources < cost_for(BuildingTypes.MINE, f):
 		return f.income + RELIEF
 	return f.income
 
@@ -136,6 +140,30 @@ func _step_artillery(dt: float) -> void:
 		if target:
 			gun.reload_left = float(BuildingTypes.DATA[gun.type].reload)
 			fire(gun, target)
+
+
+## Losing your last island is only final once a rival owns more than a third of
+## them. Before that you may come back.
+func _check_eliminations() -> void:
+	if not factions.any(func(f: Faction) -> bool: return f.island_count * 3 > world.islands.size()):
+		return
+	for f in factions:
+		if f.has_settled and f.island_count == 0 and not f.is_out:
+			eliminate(f)
+
+
+func eliminate(f: Faction) -> void:
+	f.is_out = true
+	# People may keep driving around to watch.
+	if not f.is_human:
+		_remove_truck(f)
+	message.emit("%s %s out of the game" % [f.name, "are" if f.name == Faction.NAMES[0] else "is"], f.color)
+	eliminated.emit(f)
+
+
+func _remove_truck(f: Faction) -> void:
+	vehicles.erase(f.vehicle)
+	f.vehicle.retire()
 
 
 func _step_volcano(dt: float) -> void:
@@ -233,16 +261,18 @@ func build_spot(f: Faction) -> Vector2:
 
 ## Why this place is unsuitable, or "" if it is fine. Ignores the price.
 func site_problem(type: StringName, f: Faction, p: Vector2) -> String:
+	if f.is_out:
+		return "You are out"
 	var isl := world.island_at(p)
 	if isl == null:
 		return "Go to an island" if world.volcano.height_at(p) < 0.0 else "Not on a volcano"
 	if isl.faction != null and isl.faction != f:
 		return "Owned by %s" % isl.faction.name
-	if not isl.has_free_slot():
+	if not isl.has_free_slot(type):
 		return "Island is full"
 	var data := BuildingTypes.DATA[type]
 	if data.has("max_per_island") and isl.count_of(type) >= data.max_per_island:
-		return "Already built"
+		return "Island limit reached"
 	return _ground_problem(isl, p)
 
 
@@ -340,11 +370,12 @@ func _ground_problem(isl: Island, p: Vector2) -> String:
 	return ""
 
 
+## Won by whoever owns every island at the same time.
 func _check_finished() -> void:
 	if is_finished:
 		return
-	for isl in world.islands:
-		if isl.faction == null:
+	for f in factions:
+		if f.island_count == world.islands.size():
+			is_finished = true
+			finished.emit()
 			return
-	is_finished = true
-	finished.emit()

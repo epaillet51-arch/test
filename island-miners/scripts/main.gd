@@ -103,6 +103,7 @@ func _begin() -> void:
 	hud.camera_dragged.connect(_on_camera_dragged)
 	add_child(hud)
 	game.finished.connect(_on_finished)
+	game.eliminated.connect(_on_eliminated)
 	_camera_yaw = game.player.vehicle.yaw
 	_look_offset = 0.0
 	_follow_player(100.0)
@@ -198,13 +199,26 @@ func _clear_screens() -> void:
 	_dialog = null
 
 
+func _on_eliminated(f: Faction) -> void:
+	if not f.is_player:
+		return
+	Sound.play(&"lose", -4.0)
+	if _dialog:
+		_dialog.queue_free()
+		_dialog = null
+	var rows := [["You lost your last island while a rival owns more than a third of them", UIKit.TEXT]]
+	if lan.is_active() and lan.is_host:
+		rows.append(["You are the host: leaving ends the game for everyone", UIKit.MUTED])
+	_open_dialog("You are out", rows, {&"resume": "Keep watching", &"menu": "Leave game" if lan.is_active() else "Main menu"})
+
+
 func _on_finished() -> void:
 	var rows := []
 	for f in game.ranking():
 		var n := f.island_count
 		rows.append(["%s:  %d %s, %d ore mined" % [f.name, n, "island" if n == 1 else "islands", int(f.total_mined)], f.color.lightened(0.35)])
 	var won := game.ranking()[0].is_player
-	var title := "You win!" if won else "%s wins" % game.ranking()[0].name
+	var title := "You win!" if won else "%s owns every island" % game.ranking()[0].name
 	if game.factions.size() == 1:
 		title = "Every island is yours!"
 	Sound.play(&"win" if won else &"lose", -4.0)
