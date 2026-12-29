@@ -167,7 +167,7 @@ func clear_props(p: Vector2, r: float) -> void:
 
 func _make_heights(rng: RandomNumberGenerator) -> void:
 	_n = ceili(radius * 1.75 * 2.0 / CELL) + 1
-	_origin = center - Vector2.ONE * (_n - 1) * CELL * 0.5
+	_origin = _grid_origin()
 	_heights.resize(_n * _n)
 	var broad := _noise(rng, 0.0125, 2)
 	var fine := _noise(rng, 0.05, 2)
@@ -218,6 +218,23 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 				if kind == Kind.ATOLL and d < 0.7:
 					h = maxf(h, -2.2 + f)
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
+
+
+## Grid corners lie on whole multiples of CELL, for every island alike. So the
+## water's depth map can hold exactly these corners.
+func _grid_origin() -> Vector2:
+	return ((center - Vector2.ONE * (_n - 1) * CELL * 0.5) / CELL).round() * CELL
+
+
+## Writes the heights into a map of `size` x `size` corners around the origin.
+func add_to_map(map: PackedFloat32Array, size: int) -> void:
+	var first := Vector2i((_origin / CELL).round()) + Vector2i.ONE * (size >> 1)
+	for z in _n:
+		var row := (first.y + z) * size + first.x
+		for x in _n:
+			var h := _heights[z * _n + x]
+			if h > SEA_FLOOR and h > map[row + x]:
+				map[row + x] = h
 
 
 static func _noise(rng: RandomNumberGenerator, frequency: float, octaves: int) -> FastNoiseLite:

@@ -3,6 +3,7 @@
 // Vertex colour: r = hollow (0) to crest (1), g = barren, b = lava.
 
 #include "res://shaders/meadow.gdshaderinc"
+#include "res://shaders/surf.gdshaderinc"
 
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -82,6 +83,22 @@ void fragment() {
 		float wet = 1.0 - smoothstep(0.3, 0.75, h + (fine - 0.5) * 0.4);
 		col *= mix(vec3(1.0), vec3(0.62, 0.58, 0.53), wet);
 		rough = mix(0.95, 0.45, wet);
+	}
+	if (h < 0.6) {
+		// Waves run up the beach as a thin film with a rim of foam.
+		float run = swash_height(p, TIME) + (fine - 0.5) * 0.12;
+		float film = 1.0 - smoothstep(run - 0.02, run, h);
+		float rim = film * smoothstep(run - 0.07, run - 0.02, h) * smoothstep(0.3, 0.6, vary.b + 0.2);
+		col = mix(col, col * vec3(0.80, 0.95, 0.96), film);
+		col = mix(col, vec3(0.90, 0.93, 0.93), rim * 0.75);
+		rough = mix(rough, 0.18, film * (1.0 - rim));
+#ifdef HIGH
+		// Ripples focus the sunlight into a moving net on the bottom.
+		float net = min(texture(variation_tex, p / 13.0 + TIME * vec2(0.010, 0.006)).g,
+				texture(variation_tex, p.yx / 15.0 - TIME * vec2(0.008, 0.011)).g);
+		net = 1.0 - smoothstep(0.0, 0.10, abs(net - 0.40));
+		col *= 1.0 + net * 0.55 * smoothstep(0.1, -0.5, h) * smoothstep(-5.0, -1.5, h);
+#endif
 	}
 	// Hollows get less light from the sky.
 	col *= mix(0.72, 1.08, COLOR.r);

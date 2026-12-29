@@ -42,7 +42,7 @@ static func _cone(c: float) -> float:
 
 func _make_heights(rng: RandomNumberGenerator) -> void:
 	_n = ceili(radius * 1.5 * 2.0 / CELL) + 1
-	_origin = center - Vector2.ONE * (_n - 1) * CELL * 0.5
+	_origin = _grid_origin()
 	_heights.resize(_n * _n)
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()

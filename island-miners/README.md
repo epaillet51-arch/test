@@ -97,5 +97,7 @@ Tests, after `godot --headless --import`:
 - `shaders/ground.gdshaderinc`: blends sand, grass, soil and rock on the terrain.
   `tools/make_textures.py` generates the textures (needs numpy and Pillow).
 - `scripts/foliage.gd`: builds the palms, trees and bushes. `scripts/grass.gd`: the
-  grass around the truck (high graphics only).
+  grass around the truck (high graphics only). `scripts/birds.gd`: the gulls.
+- `shaders/water.gdshader`: the sea with its breakers. `shaders/clouds.gdshader`:
+  the sky's clouds.
 - `scripts/hud.gd`, `scripts/start_screen.gd`: interface and touch input.

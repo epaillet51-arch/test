@@ -3,7 +3,6 @@ extends Node3D
 ## Lays out and builds the archipelago and answers terrain questions about it.
 
 const SEA_FLOOR := Island.SEA_FLOOR
-const MAP_RESOLUTION := 640
 
 var islands: Array[Island] = []
 var volcano: Volcano
@@ -76,6 +75,9 @@ func build(layout: Dictionary) -> void:
 		islands.append(isl)
 	_link_neighbours()
 	_make_water()
+	var birds := Birds.new()
+	birds.setup(islands)
+	add_child(birds)
 
 
 ## Two islands are neighbours when the circle that has them at opposite ends
@@ -158,24 +160,23 @@ func landing_spot(isl: Island) -> Vector2:
 
 func _make_water() -> void:
 	var map_size := (bounds + 140.0) * 2.0
-	var img := Image.create_empty(MAP_RESOLUTION, MAP_RESOLUTION, false, Image.FORMAT_R8)
-	img.fill(Color.BLACK)
-	var px := map_size / MAP_RESOLUTION
-	var land: Array[Island] = [volcano]
-	land.append_array(islands)
-	for isl in land:
-		var lo := (isl.center - Vector2.ONE * isl.extent()) / px + Vector2.ONE * MAP_RESOLUTION * 0.5
-		var span := ceili(isl.extent() * 2.0 / px)
-		for y in range(maxi(int(lo.y), 0), mini(int(lo.y) + span, MAP_RESOLUTION)):
-			for x in range(maxi(int(lo.x), 0), mini(int(lo.x) + span, MAP_RESOLUTION)):
-				var p := (Vector2(x, y) + Vector2.ONE * (0.5 - MAP_RESOLUTION * 0.5)) * px
-				var v := clampf((isl.height_at(p) + 8.0) / 10.0, 0.0, 1.0)
-				if v > img.get_pixel(x, y).r:
-					img.set_pixel(x, y, Color(v, 0, 0))
+	var texels := ceili(map_size / Island.CELL * 0.5) * 2
+	var map := PackedFloat32Array()
+	map.resize(texels * texels)
+	map.fill(SEA_FLOOR)
+	volcano.add_to_map(map, texels)
+	for isl in islands:
+		isl.add_to_map(map, texels)
+	var img := Image.create_from_data(texels, texels, false, Image.FORMAT_RF, map.to_byte_array())
+	# Phones can blend between half floats, but not always between full ones.
+	img.convert(Image.FORMAT_RH)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/water.gdshader")
 	mat.set_shader_parameter("ground_map", ImageTexture.create_from_image(img))
-	mat.set_shader_parameter("map_size", map_size)
+	mat.set_shader_parameter("map_texels", float(texels))
+	mat.set_shader_parameter("cell", Island.CELL)
+	mat.set_shader_parameter("waves_tex", preload("res://textures/waves.png"))
+	mat.set_shader_parameter("variation_tex", preload("res://textures/variation.png"))
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * (map_size + 3000.0)
 	# Some subdivision keeps interpolation precise on mobile GPUs.

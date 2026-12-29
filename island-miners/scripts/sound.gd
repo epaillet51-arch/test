@@ -12,6 +12,8 @@ const STREAMS: Dictionary[StringName, AudioStreamWAV] = {
 	&"cannon": preload("res://sounds/cannon.wav"),
 	&"explosion": preload("res://sounds/explosion.wav"),
 	&"eruption": preload("res://sounds/eruption.wav"),
+	&"surf": preload("res://sounds/surf.wav"),
+	&"gull": preload("res://sounds/gull.wav"),
 	&"splash": preload("res://sounds/splash.wav"),
 	&"win": preload("res://sounds/win.wav"),
 	&"lose": preload("res://sounds/lose.wav"),
@@ -34,11 +36,12 @@ static func play(id: StringName, volume_db := 0.0) -> void:
 
 
 ## One-off sound at a place in the world.
-static func play_at(source: Node3D, id: StringName, volume_db := 0.0) -> void:
+static func play_at(source: Node3D, id: StringName, volume_db := 0.0, pitch := 1.0) -> void:
 	if not source.is_inside_tree():
 		return
 	var p := _make_3d(id)
 	p.volume_db = volume_db
+	p.pitch_scale = pitch
 	p.finished.connect(p.queue_free)
 	source.get_parent().add_child(p)
 	p.global_position = source.global_position

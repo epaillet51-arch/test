@@ -13,6 +13,8 @@ var lan: LanSession
 
 var _camera: Camera3D
 var _grass: Grass
+var _clouds: MeshInstance3D
+var _shore: ShoreSounds
 var _marker: MeshInstance3D
 var _dialog: Dialog
 var _last_opponents := 2
@@ -31,6 +33,8 @@ func _ready() -> void:
 	lan.ended.connect(_on_lan_ended)
 	add_child(lan)
 	add_child(Sound.make_loop(&"sea", -20.0))
+	_shore = ShoreSounds.new()
+	add_child(_shore)
 	_make_environment()
 	_camera = Camera3D.new()
 	_camera.far = 2500.0
@@ -131,6 +135,7 @@ func _process(delta: float) -> void:
 		var r := game.world.bounds * 0.85
 		_camera.position = Vector3(cos(_menu_angle) * r, 85, sin(_menu_angle) * r)
 		_camera.look_at(Vector3(0, -5, 0))
+		_clouds.position = _camera.position
 		return
 	if get_tree().paused:
 		return
@@ -281,6 +286,8 @@ func _follow_player(delta: float) -> void:
 	pos.y = lerpf(_camera.position.y, pos.y, 1.0 - exp(-6.0 * delta))
 	_camera.position = pos
 	_camera.look_at(v.position + Vector3(0, 3.0, 0))
+	_clouds.position = _camera.position
+	_shore.follow(v.ground_pos(), game.world, minf(delta, 0.1))
 	if _grass:
 		# A little ahead, because nobody sees the grass behind the camera.
 		_grass.follow(v.ground_pos() - Vector2(sin(a), cos(a)) * 9.0)
@@ -316,9 +323,9 @@ func _make_marker() -> void:
 
 func _make_environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("3f8fd0")
-	sky_mat.sky_horizon_color = Color("bfe3ee")
-	sky_mat.ground_horizon_color = Color("bfe3ee")
+	sky_mat.sky_top_color = Color("2f7cc4")
+	sky_mat.sky_horizon_color = Color("d3e3e6")
+	sky_mat.ground_horizon_color = Color("d3e3e6")
 	sky_mat.ground_bottom_color = Color("2b6f8f")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -326,19 +333,20 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.95
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
-	env.fog_light_color = Color("bfe3ee")
-	env.fog_density = 0.0006
+	env.fog_light_color = Color("c9dce2")
+	env.fog_density = 0.0009
+	env.fog_sun_scatter = 0.12
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -35, 0)
-	sun.light_color = Color("fff1d6")
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-40, -35, 0)
+	sun.light_color = Color("ffe2b8")
+	sun.light_energy = 1.25
 	sun.light_specular = 0.5
 	# The OpenGL fallback adds light in sRGB space, which comes out brighter.
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
@@ -348,3 +356,20 @@ func _make_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
+	var dome := SphereMesh.new()
+	dome.is_hemisphere = true
+	dome.radius = 2000.0
+	dome.height = 2000.0
+	dome.radial_segments = 32
+	dome.rings = 12
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/clouds.gdshader")
+	mat.set_shader_parameter("clouds_tex", preload("res://textures/clouds.png"))
+	mat.set_shader_parameter("to_sun", sun.basis.z)
+	# Behind the sea and the smoke, which are see-through as well.
+	mat.render_priority = -10
+	_clouds = MeshInstance3D.new()
+	_clouds.mesh = dome
+	_clouds.material_override = mat
+	_clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_clouds)

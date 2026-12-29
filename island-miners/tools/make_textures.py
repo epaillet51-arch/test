@@ -171,7 +171,22 @@ def foliage():
     atlas.resize((1024, 1024), Image.LANCZOS).save(OUT / "foliage.png", optimize=True)
 
 
+def waves():
+    """Slopes of the water surface: red along x, green along y, 0.5 is flat."""
+    h = noise(3, 60, 1.7)
+    # Sharper crests than troughs.
+    h = 1 - np.abs(h * 2 - 1) ** 1.3 * 0.7 + h * 0.4
+    dx, dy = slopes(h, 1)
+    top = 3.2 * np.std(np.stack([dx, dy]))
+    save("waves", np.stack([0.5 - dx / top / 2, 0.5 - dy / top / 2, np.full_like(h, 0.5)], -1))
+
+
+def clouds():
+    # Red: the clouds. Green: their frayed edges.
+    save("clouds", np.stack([noise(2, 50, 1.9), 1 - np.abs(noise(4, 120, 1.0) * 2 - 1), np.zeros((N, N))], -1))
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for make in (sand, grass, dirt, rock, variation, foliage):
+    for make in (sand, grass, dirt, rock, variation, foliage, waves, clouds):
         make()
