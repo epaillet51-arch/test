@@ -8,6 +8,7 @@ static var _rock: ArrayMesh
 static var _parts: Dictionary[StringName, Mesh] = {}
 static var _ores: Array[ShaderMaterial] = []
 static var _paints: Dictionary[Color, ShaderMaterial] = {}
+static var _building_paints: Dictionary[Color, ShaderMaterial] = {}
 static var _rock_material: StandardMaterial3D
 
 
@@ -41,12 +42,6 @@ static func add(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3, rot_deg 
 
 static func box(parent: Node3D, size: Vector3, color: Color, pos: Vector3, rot_deg := Vector3.ZERO) -> MeshInstance3D:
 	var m := BoxMesh.new()
-	m.size = size
-	return add(parent, m, color, pos, rot_deg)
-
-
-static func prism(parent: Node3D, size: Vector3, color: Color, pos: Vector3, rot_deg := Vector3.ZERO) -> MeshInstance3D:
-	var m := PrismMesh.new()
 	m.size = size
 	return add(parent, m, color, pos, rot_deg)
 
@@ -137,10 +132,10 @@ static func rock_mesh() -> ArrayMesh:
 
 
 ## A mesh made in Blender by tools/make_models.py: Body, Wheel or Propeller of
-## the truck, Ore or OreFar.
+## the truck, a part of a building (see BuildingModel), Ore or OreFar.
 static func part(id: StringName) -> Mesh:
 	if _parts.is_empty():
-		for scene: PackedScene in [preload("res://models/truck.glb"), preload("res://models/ore.glb")]:
+		for scene: PackedScene in [preload("res://models/truck.glb"), preload("res://models/buildings.glb"), preload("res://models/ore.glb")]:
 			var root := scene.instantiate()
 			for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 				_parts[mi.name] = mi.mesh
@@ -150,14 +145,26 @@ static func part(id: StringName) -> Mesh:
 
 static func truck_material(color: Color) -> ShaderMaterial:
 	if not _paints.has(color):
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://shaders/truck.gdshader")
-		m.set_shader_parameter("albedo_tex", preload("res://models/truck_albedo.png"))
-		m.set_shader_parameter("orm_tex", preload("res://models/truck_orm.png"))
-		m.set_shader_parameter("normal_tex", preload("res://models/truck_normal.png"))
-		m.set_shader_parameter("paint", color)
-		_paints[color] = m
+		_paints[color] = _painted(preload("res://shaders/painted.gdshader"), color,
+			preload("res://models/truck_albedo.png"), preload("res://models/truck_orm.png"), preload("res://models/truck_normal.png"))
 	return _paints[color]
+
+
+static func building_material(color: Color) -> ShaderMaterial:
+	if not _building_paints.has(color):
+		_building_paints[color] = _painted(preload("res://shaders/painted_dissolve.gdshader"), color,
+			preload("res://models/buildings_albedo.png"), preload("res://models/buildings_orm.png"), preload("res://models/buildings_normal.png"))
+	return _building_paints[color]
+
+
+static func _painted(shader: Shader, color: Color, albedo: Texture2D, orm: Texture2D, normal: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("albedo_tex", albedo)
+	m.set_shader_parameter("orm_tex", orm)
+	m.set_shader_parameter("normal_tex", normal)
+	m.set_shader_parameter("paint", color)
+	return m
 
 
 static func ore_material(detailed := true) -> ShaderMaterial:

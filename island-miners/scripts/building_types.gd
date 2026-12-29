@@ -2,7 +2,8 @@ class_name BuildingTypes
 ## Catalogue of everything that can be built.
 ##
 ## To add a building: add an entry to DATA, list it in ORDER (that gives it a
-## HUD button), and give it a shape in BuildingModel. Optional effect keys:
+## HUD button), model it in tools/make_models.py and list that model in
+## BuildingModel. Optional effect keys:
 ##   ore_per_level  resources/s produced, multiplied by the island's ore level
 ##   island_boost   fraction added to the output of all mines on the island
 ##   speed_boost    fraction added to the owner's vehicle speed

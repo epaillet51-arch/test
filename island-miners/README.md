@@ -98,7 +98,7 @@ Tests, after `godot --headless --import`:
   `tools/make_textures.py` generates the textures (needs numpy and Pillow).
 - `scripts/foliage.gd`: builds the palms, trees and bushes. `scripts/grass.gd`: the
   grass around the truck (high graphics only). `scripts/birds.gd`: the gulls.
-- `tools/make_models.py`: models the truck and the ore in Blender and bakes their
+- `tools/make_models.py`: models the truck, the buildings and the ore in Blender and bakes their
   textures into `models/` (needs Python 3.13 with `pip install bpy pillow`).
 - `scripts/wear.gd`: bare ground, paths and craters. `scripts/tracks.gd`: tyre marks.
 - `shaders/water.gdshader`: the sea with its breakers. `shaders/clouds.gdshader`:
