@@ -33,7 +33,9 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	float wash = 0.45 + 0.3 * sin(TIME * 0.9 + (world_xz.x + world_xz.y) * 0.08);
-	float foam = 1.0 - smoothstep(wash * 0.6, wash, depth);
+	// Broken up by the ripples, so the surf is a ragged line and not a band.
+	wash = max(wash * 0.45 + (slope.x + slope.y) * 0.05, 0.05);
+	float foam = 1.0 - smoothstep(wash * 0.3, wash, depth);
 
 	vec3 col = mix(shallow_color, deep_color, smoothstep(0.3, 6.5, depth));
 	col += slope.x * 0.012 * near;

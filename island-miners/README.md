@@ -21,6 +21,9 @@ AI opponents, or against friends on the same Wi-Fi network.
 - The volcano in the middle throws fireballs at random moments. Each one destroys
   a random building, whoever owns it. Set its activity (off, low, medium or high)
   under Settings; in a LAN game the creator sets it in the lobby.
+- Islands come in five kinds: hills, flat sand, a mountain ridge, a cliff coast and
+  an atoll with a lagoon. Everybody starts on a hilly one.
+- Choose Low under Settings > Graphics if the game doesn't run smoothly.
 - Without a mine or the ore to buy one, you get 2 ore per second until you can.
 - **You win by owning every island at the same time.** You can keep building
   afterwards.
@@ -91,4 +94,6 @@ Tests, after `godot --headless --import`:
 - `scripts/vehicle.gd`, `scripts/ai_controller.gd`: the truck and the AI drivers.
 - `scripts/lan_session.gd`, `scripts/lobby_screen.gd`: LAN multiplayer.
 - `scripts/sound.gd`: plays the sounds, which `tools/make_sounds.py` generates.
+- `shaders/ground.gdshaderinc`: blends sand, grass, soil and rock on the terrain.
+  `tools/make_textures.py` generates the textures (needs numpy and Pillow).
 - `scripts/hud.gd`, `scripts/start_screen.gd`: interface and touch input.
