@@ -12,6 +12,12 @@ const MAX_LEVEL := 5
 ## Ground whose normal points up less than this is rock: no building there.
 const STEEP := 0.83
 
+## Beyond this distance plants switch to their simple mesh. The second number is
+## for low graphics.
+const DETAIL_RANGE: Array[float] = [170.0, 70.0]
+## Bushes and boulders aren't drawn beyond this distance.
+const SMALL_RANGE := 330.0
+
 const NAMES: Array[String] = [
 	"Anchor Rock", "Birch Cay", "Cinder Isle", "Driftwood", "Ember Key", "Foxtail",
 	"Gull's Rest", "Harrow", "Ironhead", "Juniper", "Kestrel", "Lantern Isle",
@@ -35,6 +41,7 @@ var neighbours: Array[Island] = []
 var _n: int
 var _origin: Vector2
 var _heights: PackedFloat32Array
+var _mixes: PackedColorArray
 var _label: Label3D
 var _flag: Node3D
 var _props: Array[MultiMeshInstance3D] = []
@@ -75,6 +82,15 @@ func height_at(p: Vector2) -> float:
 		return h00 + (h10 - h00) * fx + (h11 - h10) * fz
 	var h01 := _heights[i + _n]
 	return h00 + (h11 - h01) * fx + (h01 - h00) * fz
+
+
+## For the grass: crest and barren as in the ground shader, and the slope.
+func ground_info(p: Vector2) -> Color:
+	var g := ((p - _origin) / CELL).round()
+	var x := clampi(int(g.x), 0, _n - 1)
+	var z := clampi(int(g.y), 0, _n - 1)
+	var m := _mixes[z * _n + x]
+	return Color(m.r, m.g, 1.0 - _normal(x, z).y)
 
 
 ## Half the side of the square covered by the terrain grid.
@@ -234,6 +250,7 @@ func _make_mesh() -> void:
 				indices.append_array([a, b, c])
 			if maxf(_heights[a], maxf(_heights[c], _heights[d])) > -6.5:
 				indices.append_array([a, c, d])
+	_mixes = colors
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -280,20 +297,45 @@ func _ground_mix(x: int, z: int, v: Vector3) -> Color:
 
 
 func _make_props(rng: RandomNumberGenerator) -> void:
-	var trunk := MeshKit.cylinder_mesh(0.22, 0.15, 1.6, 5)
-	var leaves := MeshKit.cylinder_mesh(1.25, 0.0, 3.0, 6)
+	# Woods and clearings instead of an even spread.
+	var woods := _noise(rng, 0.022, 2)
+	var sandy := kind == Kind.SAND or kind == Kind.ATOLL
+	var area := radius * radius / 3600.0
+	var palms: Array[Transform3D] = []
+	for i in int((55 if sandy else 32) * area):
+		_try_prop(palms, rng, Vector2(1.1, 4.0 if sandy else 2.8), Vector2(0.75, 1.25), func(p: Vector2) -> bool: return woods.get_noise_2dv(p * 1.6) > 0.02)
+	_plants(&"palm", palms)
 	var trees: Array[Transform3D] = []
-	var lush := 0.4 if kind == Kind.SAND or kind == Kind.ATOLL else 1.1
-	for i in int(radius * lush):
-		_try_prop(trees, rng, 1.6, Vector2(0.8, 1.4))
-	_multimesh(trunk, Color("7a5535"), trees, Vector3(0, 0.7, 0))
-	_multimesh(leaves, Color("2f7d4a"), trees, Vector3(0, 2.9, 0))
+	for i in int((8 if sandy else 85) * area):
+		_try_prop(trees, rng, Vector2(2.7, 99.0), Vector2(0.7, 1.4), func(p: Vector2) -> bool: return woods.get_noise_2dv(p) > 0.0)
+	_plants(&"tree", trees)
+	var bushes: Array[Transform3D] = []
+	for i in int((35 if sandy else 75) * area):
+		# Mostly along the edge of the woods.
+		_try_prop(bushes, rng, Vector2(2.0, 99.0), Vector2(0.6, 1.5), func(p: Vector2) -> bool: return absf(woods.get_noise_2dv(p)) < 0.13)
+	_plants(&"bush", bushes)
+	var boulders: Array[Transform3D] = []
+	for i in int(26 * area):
+		_try_prop(boulders, rng, Vector2(1.5, 99.0), Vector2(0.4, 1.6), func(p: Vector2) -> bool: return _normal_at_cell(p).y < 0.95, 0.72)
+	if not boulders.is_empty():
+		_multimesh(MeshKit.rock_mesh(), MeshKit.rock_material(), boulders, Vector3.ZERO, SMALL_RANGE)
 	# The richer the island, the more ore crystals you can see from afar.
 	var crystals: Array[Transform3D] = []
 	for i in level * 12:
-		_try_prop(crystals, rng, 0.9, Vector2(0.6, 1.4))
-	_multimesh(MeshKit.cylinder_mesh(0.55, 0.0, 2.2, 5), Color("ffc23a"), crystals, Vector3(0, 0.8, 0), 0.35)
+		_try_prop(crystals, rng, Vector2(0.9, 99.0), Vector2(0.6, 1.4), func(_p: Vector2) -> bool: return true)
+	_multimesh(MeshKit.cylinder_mesh(0.55, 0.0, 2.2, 5), MeshKit.material(Color("ffc23a"), 0.35), crystals, Vector3(0, 0.8, 0))
 	_make_rocks(rng)
+
+
+func _plants(type: StringName, places: Array[Transform3D]) -> void:
+	if places.is_empty():
+		return
+	var near := DETAIL_RANGE[0 if Settings.high_graphics else 1]
+	var far := SMALL_RANGE if type == &"bush" else 0.0
+	_multimesh(Foliage.mesh(type, true), Foliage.material(), places, Vector3.ZERO, near)
+	_multimesh(Foliage.mesh(type, false), Foliage.material(), places, Vector3.ZERO, far, near)
+	# Shadows don't reach that far anyway.
+	_props[-1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Boulders in the surf and on the beach, in loose groups.
@@ -315,22 +357,22 @@ func _make_rocks(rng: RandomNumberGenerator) -> void:
 			var turn := Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, rng.randf()) * 0.6)
 			var b := Basis(Vector3.UP, rng.randf() * TAU) * turn * Basis.from_scale(Vector3(1.0, rng.randf_range(0.6, 1.1), 0.8) * size)
 			rocks.append(Transform3D(b, Vector3(p.x, maxf(h, -0.9) + size * 0.15, p.y)))
-	_multimesh(MeshKit.rock_mesh(), Color.WHITE, rocks, Vector3.ZERO)
-	if not rocks.is_empty():
-		_props[-1].material_override = MeshKit.rock_material()
+	_multimesh(MeshKit.rock_mesh(), MeshKit.rock_material(), rocks, Vector3.ZERO, SMALL_RANGE)
 
 
-func _try_prop(out: Array[Transform3D], rng: RandomNumberGenerator, min_h: float, size: Vector2) -> void:
+## Tries to find a place with its height within `heights` that `suits`.
+func _try_prop(out: Array[Transform3D], rng: RandomNumberGenerator, heights: Vector2, size: Vector2, suits: Callable, steepest := STEEP) -> void:
 	for attempt in 12:
-		var p := center + Vector2.from_angle(rng.randf() * TAU) * radius * sqrt(rng.randf())
+		var p := center + Vector2.from_angle(rng.randf() * TAU) * radius * 1.15 * sqrt(rng.randf())
 		var h := height_at(p)
-		if h > min_h and _normal_at_cell(p).y > STEEP:
+		if h > heights.x and h < heights.y and _normal_at_cell(p).y > steepest and suits.call(p):
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(size.x, size.y))
 			out.append(Transform3D(b, Vector3(p.x - center.x, h, p.y - center.y)))
 			return
 
 
-func _multimesh(mesh: Mesh, color: Color, places: Array[Transform3D], offset: Vector3, glow := 0.0) -> void:
+## Draws a mesh at all places, from `begin` to `end` metres away (0 = no limit).
+func _multimesh(mesh: Mesh, mat: Material, places: Array[Transform3D], offset: Vector3, end := 0.0, begin := 0.0) -> void:
 	if places.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -341,7 +383,9 @@ func _multimesh(mesh: Mesh, color: Color, places: Array[Transform3D], offset: Ve
 		mm.set_instance_transform(i, places[i].translated_local(offset))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = MeshKit.material(color, glow)
+	mmi.material_override = mat
+	mmi.visibility_range_end = end
+	mmi.visibility_range_begin = begin
 	add_child(mmi)
 	_props.append(mmi)
 

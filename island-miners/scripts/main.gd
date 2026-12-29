@@ -12,6 +12,7 @@ var settings_screen: SettingsScreen
 var lan: LanSession
 
 var _camera: Camera3D
+var _grass: Grass
 var _marker: MeshInstance3D
 var _dialog: Dialog
 var _last_opponents := 2
@@ -96,6 +97,12 @@ func _start_lan_match(config: Dictionary) -> void:
 
 
 func _begin() -> void:
+	_grass = null
+	if Settings.high_graphics:
+		_grass = Grass.new()
+		_grass.setup(game.world)
+		game.add_child(_grass)
+		game.built.connect(func(_type: StringName, _f: Faction, _spot: Vector2, _facing: float) -> void: _grass.refresh())
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.setup(game)
@@ -274,6 +281,9 @@ func _follow_player(delta: float) -> void:
 	pos.y = lerpf(_camera.position.y, pos.y, 1.0 - exp(-6.0 * delta))
 	_camera.position = pos
 	_camera.look_at(v.position + Vector3(0, 3.0, 0))
+	if _grass:
+		# A little ahead, because nobody sees the grass behind the camera.
+		_grass.follow(v.ground_pos() - Vector2(sin(a), cos(a)) * 9.0)
 
 
 ## Ring on the ground showing where a mine would go: green if allowed.
