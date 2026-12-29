@@ -231,10 +231,17 @@ func _step_shells(dt: float) -> void:
 
 ## At zero the building is destroyed; an island without buildings is neutral.
 func set_health(b: Building, value: float) -> void:
+	# One hit that destroys a whole building leaves a bigger hole.
+	var hole := 9.0 if b.health == Building.MAX_HEALTH else 7.0
 	b.set_health(value)
 	health_changed.emit(b)
+	var marks := b.island.wear()
 	if value > 0.0:
+		marks.crater(b.ground_pos() + Vector2.from_angle(randf() * TAU) * randf_range(4.0, 6.5), randf_range(2.8, 3.8), 0.6)
+		marks.upload()
 		return
+	marks.crater(b.ground_pos(), hole)
+	marks.upload()
 	var f := b.faction
 	var isl := b.island
 	buildings.erase(b.id)
@@ -319,6 +326,7 @@ func place_building(type: StringName, f: Faction, p: Vector2, facing: float) -> 
 	Sound.play_at(b, &"build", 2.0)
 	isl.clear_props(p, Building.RADIUS + 1.6)
 	isl.buildings.append(b)
+	isl.wear_in(b, world)
 	f.building_counts[type] = f.count_of(type) + 1
 	if isl.faction == null:
 		isl.claim(f)

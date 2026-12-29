@@ -13,6 +13,7 @@ var lan: LanSession
 
 var _camera: Camera3D
 var _grass: Grass
+var _tracks: Tracks
 var _clouds: MeshInstance3D
 var _shore: ShoreSounds
 var _marker: MeshInstance3D
@@ -101,12 +102,16 @@ func _start_lan_match(config: Dictionary) -> void:
 
 
 func _begin() -> void:
+	_tracks = Tracks.new()
+	_tracks.setup(game.world)
+	game.add_child(_tracks)
 	_grass = null
 	if Settings.high_graphics:
 		_grass = Grass.new()
 		_grass.setup(game.world)
 		game.add_child(_grass)
 		game.built.connect(func(_type: StringName, _f: Faction, _spot: Vector2, _facing: float) -> void: _grass.refresh())
+		game.health_changed.connect(func(_b: Building) -> void: _grass.refresh())
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.setup(game)
@@ -287,6 +292,7 @@ func _follow_player(delta: float) -> void:
 	_camera.position = pos
 	_camera.look_at(v.position + Vector3(0, 3.0, 0))
 	_clouds.position = _camera.position
+	_tracks.follow(game.vehicles, minf(delta, 0.1))
 	_shore.follow(v.ground_pos(), game.world, minf(delta, 0.1))
 	if _grass:
 		# A little ahead, because nobody sees the grass behind the camera.

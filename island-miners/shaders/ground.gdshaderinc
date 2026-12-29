@@ -14,6 +14,11 @@ uniform sampler2D dirt_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 #endif
 uniform bool volcanic = false;
+// Traces of the players, see wear.gd.
+uniform bool worn = false;
+uniform sampler2D wear_tex : filter_linear, repeat_disable;
+uniform vec2 wear_origin;
+uniform float wear_span = 1.0;
 
 varying highp vec3 world_pos;
 varying vec3 world_normal;
@@ -79,6 +84,24 @@ void fragment() {
 
 		col = mix(sand, mix(grass, dirt, bare), green);
 		col = mix(col, rock * mix(vec3(0.95), vec3(0.82, 0.86, 0.72), vary.g), rocky);
+		if (worn) {
+			vec2 at = (p - wear_origin) / wear_span;
+			vec3 mark = texture(wear_tex, at).rgb;
+			// Ragged edges, because the picture is much coarser than the ground.
+			float ragged = (fine - 0.5) * 0.5 + (texture(variation_tex, p / 7.0).b - 0.5) * 0.5;
+			float trodden = smoothstep(0.25, 0.55, mark.r + ragged) * (1.0 - rocky * 0.7);
+			col = mix(col, mix(dirt, sand * 0.72, 0.55), trodden * 0.92);
+			// Fresh earth on the rim of a crater.
+			col = mix(col, dirt * 1.35, smoothstep(0.56, 0.72, mark.b));
+			float soot = smoothstep(0.1, 0.8, mark.g + ragged * 0.7);
+			col = mix(col, dirt * 0.12 + 0.004, soot * 0.95);
+#ifdef HIGH
+			vec2 off = vec2(0.8 / wear_span, 0.0);
+			vec2 dent = vec2(texture(wear_tex, at + off.xy).b - texture(wear_tex, at - off.xy).b,
+					texture(wear_tex, at + off.yx).b - texture(wear_tex, at - off.yx).b);
+			n = normalize(n - vec3(dent.x, 0.0, dent.y) * 3.5);
+#endif
+		}
 		// The tide leaves the shore dark and a little shiny.
 		float wet = 1.0 - smoothstep(0.3, 0.75, h + (fine - 0.5) * 0.4);
 		col *= mix(vec3(1.0), vec3(0.62, 0.58, 0.53), wet);

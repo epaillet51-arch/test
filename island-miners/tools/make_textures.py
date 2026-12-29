@@ -186,7 +186,18 @@ def clouds():
     save("clouds", np.stack([noise(2, 50, 1.9), 1 - np.abs(noise(4, 120, 1.0) * 2 - 1), np.zeros((N, N))], -1))
 
 
+def tracks():
+    """Two rows of tyre lugs, dark = no mark. Repeats along the trail."""
+    rows, cols = np.mgrid[0:256, 0:256] / 256
+    mark = np.zeros((256, 256))
+    for middle in (0.1, 0.9):
+        across = (cols - middle) / 0.085
+        lugs = (np.sin((rows * 4 + np.abs(across) * 0.35) * 2 * np.pi) > -0.15) * 0.5 + 0.5
+        mark = np.maximum(mark, lugs * np.clip((1 - np.abs(across)) * 5, 0, 1))
+    save("tracks", np.repeat(mark[..., None], 3, -1))
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for make in (sand, grass, dirt, rock, variation, foliage, waves, clouds):
+    for make in (sand, grass, dirt, rock, variation, foliage, waves, clouds, tracks):
         make()
