@@ -5,7 +5,7 @@ All of them tile seamlessly. Run:  python3 tools/make_textures.py
 import pathlib
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 N = 512
 OUT = pathlib.Path(__file__).resolve().parent.parent / "textures"
@@ -109,7 +109,69 @@ def variation():
     save("variation", np.stack([noise(1, 6, 1), noise(5, 24, 0.8), noise(24, 120, 0.6)], -1))
 
 
+def foliage():
+    """Atlas with alpha: palm frond, leaves / grass tuft, bark. Drawn at double size."""
+    c = 1024
+    atlas = Image.new("RGBA", (c * 2, c * 2), (60, 90, 35, 0))
+
+    def leaf(draw, x, y, angle, length, width, color):
+        ahead = np.array((np.cos(angle), np.sin(angle)))
+        aside = np.array((-ahead[1], ahead[0]))
+        outline = [(0, 0), (0.25, 0.8), (0.5, 1), (0.8, 0.55), (1, 0), (0.8, -0.55), (0.5, -1), (0.25, -0.8)]
+        points = [np.array((x, y)) + ahead * a * length + aside * b * width / 2 for a, b in outline]
+        draw.polygon([tuple(q) for q in points], fill=tuple(int(v) for v in color) + (255,))
+        dark = tuple(int(v * 0.8) for v in color) + (255,)
+        draw.line([(x, y), tuple(points[4])], fill=dark, width=max(int(width / 12), 1))
+
+    # The frond grows from left to right.
+    cell = Image.new("RGBA", (c, c), (60, 90, 35, 0))
+    draw = ImageDraw.Draw(cell)
+    for i in range(46):
+        along = i / 45
+        length = 440 * np.sin(np.pi * (0.12 + 0.83 * along)) ** 0.7
+        for side in (-1, 1):
+            angle = side * (1.25 - 0.85 * along + rng.normal(0, 0.05))
+            green = np.array((84, 118, 42)) * rng.uniform(0.75, 1.25)
+            leaf(draw, 40 + along * 880, c / 2, angle, length * rng.uniform(0.88, 1), 30, green)
+    draw.line([(10, c / 2), (930, c / 2)], fill=(140, 142, 72, 255), width=13)
+    atlas.paste(cell, (0, 0))
+
+    # Leaves: dark ones at the back, light ones on top.
+    cell = Image.new("RGBA", (c, c), (60, 90, 35, 0))
+    draw = ImageDraw.Draw(cell)
+    for i in range(520):
+        front = i / 520
+        out = np.sqrt(rng.random()) * 400
+        angle = rng.random() * 2 * np.pi
+        x, y = c / 2 + np.cos(angle) * out, c / 2 + np.sin(angle) * out
+        green = np.array((44, 70, 24)) * (1 - front) + np.array((112, 146, 56)) * front
+        leaf(draw, x, y, angle + rng.normal(0, 0.9), rng.uniform(65, 105), rng.uniform(32, 48), green * rng.uniform(0.85, 1.15))
+    atlas.paste(cell, (c, 0))
+
+    # Grass, in greys: the shader gives it the colour of the ground below.
+    cell = Image.new("RGBA", (c, c), (110, 110, 110, 0))
+    draw = ImageDraw.Draw(cell)
+    for i in range(64):
+        x = rng.uniform(110, c - 110)
+        lean = rng.normal(0, 130) + (x - c / 2) * 0.2
+        tall = rng.uniform(0.4, 0.93) * c
+        width = rng.uniform(15, 26)
+        light = rng.uniform(0.8, 1.15)
+        for k in range(14):
+            a, b = k / 14, (k + 1) / 14
+            xa, xb = x + lean * a * a, x + lean * b * b
+            wa, wb = width * (1 - a) / 2, width * (1 - b) / 2
+            grey = int(min((75 + 120 * a) * light, 255))
+            draw.polygon([(xa - wa, c - a * tall), (xa + wa, c - a * tall), (xb + wb, c - b * tall), (xb - wb, c - b * tall)], fill=(grey, grey, grey, 255))
+    atlas.paste(cell, (0, c))
+
+    bark = mix((0.30, 0.23, 0.17), (0.56, 0.47, 0.37), noise(5, 120, 0.7, (0.35, 1.3)))
+    bark = Image.fromarray((np.clip(bark, 0, 1) * 255).astype(np.uint8)).resize((c, c)).convert("RGBA")
+    atlas.paste(bark, (c, c))
+    atlas.resize((1024, 1024), Image.LANCZOS).save(OUT / "foliage.png", optimize=True)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for make in (sand, grass, dirt, rock, variation):
+    for make in (sand, grass, dirt, rock, variation, foliage):
         make()

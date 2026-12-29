@@ -2,6 +2,8 @@
 // height and slope. HIGH adds the texture reads that weaker phones can't afford.
 // Vertex colour: r = hollow (0) to crest (1), g = barren, b = lava.
 
+#include "res://shaders/meadow.gdshaderinc"
+
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -65,16 +67,13 @@ void fragment() {
 #else
 		vec3 dirt = rock * vec3(0.72, 0.52, 0.36);
 #endif
-		// Dry, yellowish meadows on crests, deep green in the hollows.
-		float dry = clamp(vary.r * 0.9 + (COLOR.r - 0.5) * 1.2 + COLOR.g * 0.4 - 0.1, 0.0, 1.0);
-		grass *= mix(vec3(0.72, 0.92, 0.66), vec3(1.45, 1.22, 0.92), dry);
+		grass *= meadow_tint(vary, COLOR.r, COLOR.g);
 		sand *= mix(0.9, 1.06, vary.g);
 
-		float line = 1.1 + (vary.g - 0.35) * 1.5 + (fine - 0.5) * 0.9 + COLOR.g * 1.3;
+		float line = grass_line(vary, fine, COLOR.g);
 		float green = smoothstep(line, line + 0.5, h);
 		float slope = 1.0 - n.y;
-		float bare = smoothstep(0.075, 0.135, slope + (fine - 0.5) * 0.07);
-		bare = max(bare, smoothstep(0.62, 0.72, vary.b * 0.5 + fine * 0.5) * 0.6);
+		float bare = bareness(vary, fine, slope);
 		rocky = smoothstep(0.15, 0.21, slope + (fine - 0.5) * 0.06);
 
 		col = mix(sand, mix(grass, dirt, bare), green);
