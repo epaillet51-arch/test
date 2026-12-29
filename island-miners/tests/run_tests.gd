@@ -58,6 +58,7 @@ func _test_costs() -> void:
 
 func _test_worlds() -> void:
 	print("worlds")
+	var kinds := {}
 	for opponents in 6:
 		for s in 4:
 			var g := new_game(opponents, 100 + s)
@@ -68,6 +69,9 @@ func _test_worlds() -> void:
 				var isl := w.islands[i]
 				check(isl.center.length() > isl.radius + w.volcano.radius + 20.0, "water around the volcano")
 				levels[isl.level] = true
+				kinds[isl.kind] = true
+				if i < w.start_count:
+					check(isl.kind == Island.Kind.HILLS, "fair starting islands")
 				check(not isl.neighbours.is_empty() and not isl.neighbours.has(isl), "has neighbours")
 				check(isl.neighbours.all(func(o: Island) -> bool: return o.neighbours.has(isl)), "neighbours are mutual")
 				check(isl.level >= 1 and isl.level <= 5, "level in range")
@@ -77,6 +81,15 @@ func _test_worlds() -> void:
 					check(isl.center.distance_to(o.center) > isl.radius + o.radius + 10.0, "water between islands")
 			check(levels.size() >= 2, "ore levels differ")
 			g.free()
+	check(kinds.size() == Island.Kind.size(), "every kind of island occurs")
+	var g := new_game(2, 130)
+	for isl in g.world.islands:
+		var fits := 0
+		while fits < isl.slots + 3 and site(g, isl) != Vector2.INF:
+			g.place_building(&"mine", g.player, site(g, isl), 0.0)
+			fits += 1
+		check(fits == isl.slots + 3, "%s has room for all its buildings and guns" % isl.display_name)
+	g.free()
 
 
 func _test_vehicle_is_amphibious() -> void:

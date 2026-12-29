@@ -71,7 +71,7 @@ func build(layout: Dictionary) -> void:
 	add_child(volcano)
 	for data: Array in layout.islands:
 		var isl := Island.new()
-		isl.setup(islands.size(), data[0], data[1], data[2], data[3])
+		isl.setup(islands.size(), data[0], data[1], data[2], data[3], islands.size() < start_count)
 		add_child(isl)
 		islands.append(isl)
 	_link_neighbours()

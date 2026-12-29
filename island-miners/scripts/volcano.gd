@@ -61,16 +61,20 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
 
 
-func _ground_color(corner: Vector3, h: float, _normal: Vector3) -> Color:
-	if h < 1.4:
-		return Color("6d675f")
-	var angle := Vector2(corner.x, corner.z).angle()
+func _ground_material() -> Material:
+	return MeshKit.ground_material(true)
+
+
+func _ground_mix(x: int, z: int, v: Vector3) -> Color:
+	var mixed := super(x, z, v)
+	var flat := Vector2(v.x, v.z)
 	for s in _streams:
 		# Lava streams that get thinner on their way down.
-		var side := absf(wrapf(angle - s + sin(h * 0.12) * 0.12, -PI, PI)) * Vector2(corner.x, corner.z).length()
-		if h > 14.0 and side < 1.2 + h * 0.035:
-			return Color("ff7a1f").lerp(Color("c93a12"), clampf(1.0 - h / 70.0, 0, 1))
-	return Color("5a5550").lerp(Color("35302f"), clampf(h / 60.0, 0, 1))
+		var side := absf(wrapf(flat.angle() - s + sin(v.y * 0.12) * 0.12, -PI, PI)) * flat.length()
+		var width := 2.0 + v.y * 0.04
+		if v.y > 12.0:
+			mixed.b = maxf(mixed.b, clampf(1.5 - side / width, 0.0, 1.0) * smoothstep(12.0, 24.0, v.y))
+	return mixed
 
 
 func _make_props(_rng: RandomNumberGenerator) -> void:

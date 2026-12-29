@@ -1,0 +1,97 @@
+// Ground of the islands and the volcano. Sand, grass, soil and rock blend by
+// height and slope. HIGH adds the texture reads that weaker phones can't afford.
+// Vertex colour: r = hollow (0) to crest (1), g = barren, b = lava.
+
+uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D variation_tex : filter_linear_mipmap, repeat_enable;
+#ifdef HIGH
+uniform sampler2D dirt_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+#endif
+uniform bool volcanic = false;
+
+varying highp vec3 world_pos;
+varying vec3 world_normal;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = NORMAL;
+}
+
+void fragment() {
+	vec3 n = normalize(world_normal);
+	highp vec2 p = world_pos.xz;
+	vec3 vary = texture(variation_tex, p / 190.0).rgb;
+	float fine = texture(variation_tex, p / 23.0).g;
+	float h = world_pos.y;
+
+	// Rock. Steep faces need a sideways projection or the texture smears out.
+#ifdef HIGH
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	vec3 rock = texture(rock_tex, p / 14.0).rgb * w.y
+			+ texture(rock_tex, vec2(world_pos.z, -h) / 14.0).rgb * w.x
+			+ texture(rock_tex, vec2(world_pos.x, -h) / 14.0).rgb * w.z;
+	vec2 side = (texture(rock_normal_tex, vec2(world_pos.x + world_pos.z, -h) / 14.0).rg * 2.0 - 1.0) * (1.0 - w.y);
+	vec2 top = (texture(rock_normal_tex, p / 14.0).rg * 2.0 - 1.0) * w.y;
+	vec3 bump = vec3(top.x + side.x * n.z, side.y, -top.y - side.x * n.x);
+#else
+	vec2 along = abs(n.x) > abs(n.z) ? vec2(world_pos.z, -h) : vec2(world_pos.x, -h);
+	vec3 rock = texture(rock_tex, (n.y > 0.75 ? p : along) / 14.0).rgb;
+#endif
+
+	vec3 col;
+	float rocky;
+	float rough = 0.95;
+	if (volcanic) {
+		// Dark basalt with patches of ash, and lava streams that glow.
+		col = rock * mix(vec3(0.34, 0.31, 0.30), vec3(0.20, 0.18, 0.18), clamp(h / 60.0, 0.0, 1.0));
+		col = mix(col, vec3(0.13, 0.12, 0.115), smoothstep(0.45, 0.75, vary.r) * 0.6);
+		rocky = 1.0;
+		float lava = smoothstep(0.35, 0.75, COLOR.b + (fine - 0.5) * 0.7);
+		vec3 hot = mix(vec3(0.55, 0.03, 0.0), vec3(1.0, 0.17, 0.01), fine);
+		col = mix(col, hot * 0.25, lava);
+		EMISSION = hot * lava * 0.9;
+	} else {
+		vec3 sand = texture(sand_tex, p / 6.0).rgb;
+		vec3 grass = texture(grass_tex, p / 5.0).rgb;
+#ifdef HIGH
+		// A second, much larger copy hides the repetition.
+		sand = mix(sand, texture(sand_tex, p.yx / 29.0).rgb, 0.45);
+		grass = mix(grass, texture(grass_tex, p.yx / 27.0).rgb, 0.45);
+		vec3 dirt = texture(dirt_tex, p / 7.0).rgb;
+#else
+		vec3 dirt = rock * vec3(0.72, 0.52, 0.36);
+#endif
+		// Dry, yellowish meadows on crests, deep green in the hollows.
+		float dry = clamp(vary.r * 0.9 + (COLOR.r - 0.5) * 1.2 + COLOR.g * 0.4 - 0.1, 0.0, 1.0);
+		grass *= mix(vec3(0.72, 0.92, 0.66), vec3(1.45, 1.22, 0.92), dry);
+		sand *= mix(0.9, 1.06, vary.g);
+
+		float line = 1.1 + (vary.g - 0.35) * 1.5 + (fine - 0.5) * 0.9 + COLOR.g * 1.3;
+		float green = smoothstep(line, line + 0.5, h);
+		float slope = 1.0 - n.y;
+		float bare = smoothstep(0.075, 0.135, slope + (fine - 0.5) * 0.07);
+		bare = max(bare, smoothstep(0.62, 0.72, vary.b * 0.5 + fine * 0.5) * 0.6);
+		rocky = smoothstep(0.15, 0.21, slope + (fine - 0.5) * 0.06);
+
+		col = mix(sand, mix(grass, dirt, bare), green);
+		col = mix(col, rock * mix(vec3(0.95), vec3(0.82, 0.86, 0.72), vary.g), rocky);
+		// The tide leaves the shore dark and a little shiny.
+		float wet = 1.0 - smoothstep(0.3, 0.75, h + (fine - 0.5) * 0.4);
+		col *= mix(vec3(1.0), vec3(0.62, 0.58, 0.53), wet);
+		rough = mix(0.95, 0.45, wet);
+	}
+	// Hollows get less light from the sky.
+	col *= mix(0.72, 1.08, COLOR.r);
+
+#ifdef HIGH
+	n = normalize(n + bump * rocky * 0.7);
+#endif
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	ALBEDO = col;
+	ROUGHNESS = rough;
+	SPECULAR = 0.25;
+}

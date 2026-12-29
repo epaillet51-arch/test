@@ -2,6 +2,10 @@ class_name Island
 extends Node3D
 ## One island: terrain grid, ore level, ownership and the buildings on it.
 
+## The lie of the land. Starting islands are always HILLS, to keep it fair.
+enum Kind { HILLS, SAND, RIDGE, CLIFF, ATOLL }
+
+const KIND_ODDS: Array[float] = [28.0, 20.0, 20.0, 20.0, 12.0]
 const CELL := 3.5
 const SEA_FLOOR := -8.0
 const MAX_LEVEL := 5
@@ -20,6 +24,7 @@ var center: Vector2
 var radius: float
 ## Richness of the ore, 1 (poor) to 5 (rich). Mines here earn in proportion.
 var level: int
+var kind: Kind
 ## How many buildings fit on the island, not counting artillery.
 var slots: int
 var faction: Faction = null
@@ -37,13 +42,14 @@ var _props: Array[MultiMeshInstance3D] = []
 
 ## `terrain_seed` alone decides the hills and trees, so every device in a LAN
 ## match grows the same island.
-func setup(i: int, c: Vector2, r: float, lvl: int, terrain_seed: int) -> void:
+func setup(i: int, c: Vector2, r: float, lvl: int, terrain_seed: int, is_start := false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain_seed
 	display_name = NAMES[i % NAMES.size()]
 	center = c
 	radius = r
 	level = lvl
+	kind = Kind.HILLS if is_start else rng.rand_weighted(PackedFloat32Array(KIND_ODDS)) as Kind
 	slots = clampi(roundi(r / 8.5), 6, 9)
 	position = Vector3(c.x, 0, c.y)
 	_make_heights(rng)
@@ -147,52 +153,103 @@ func _make_heights(rng: RandomNumberGenerator) -> void:
 	_n = ceili(radius * 1.75 * 2.0 / CELL) + 1
 	_origin = center - Vector2.ONE * (_n - 1) * CELL * 0.5
 	_heights.resize(_n * _n)
-	var noise := FastNoiseLite.new()
-	noise.seed = rng.randi()
-	noise.frequency = 0.0175
-	noise.fractal_octaves = 3
-	var peak := radius * rng.randf_range(0.14, 0.21)
+	var broad := _noise(rng, 0.0125, 2)
+	var fine := _noise(rng, 0.05, 2)
+	var gullies := _noise(rng, 0.021, 2)
+	var tall := rng.randf_range(0.85, 1.15)
+	var axis := Vector2.from_angle(rng.randf() * TAU)
 	for z in _n:
 		for x in _n:
 			var p := _origin + Vector2(x, z) * CELL
-			var bump := noise.get_noise_2dv(p)
-			var t := 1.0 - (p.distance_to(center) / radius) + bump * 0.3
+			var b := broad.get_noise_2dv(p)
+			var f := fine.get_noise_2dv(p)
+			# Position from -1 to 1 along and across the axis of the island.
+			var u := (p - center).dot(axis) / radius
+			var v := (p - center).dot(axis.orthogonal()) / radius
+			var d := Vector2(u, v * 1.3).length() if kind == Kind.RIDGE else Vector2(u, v).length()
+			# How far inland this is, as a fraction of the radius. The broad
+			# noise cuts bays and headlands into the coast.
+			var coast := clampf(b * 0.95 + f * 0.13, -0.5, 0.3)
+			var t := 1.0 - d + coast
+			# Rain has washed gullies into the slopes, down to the shore.
+			var crease := 1.0 - smoothstep(0.0, 0.2, absf(gullies.get_noise_2dv(p + Vector2(f, b) * 14.0)))
+			var worn := 1.0 - 0.5 * crease * smoothstep(0.12, 0.35, t)
 			var h: float
+			match kind:
+				Kind.SAND:
+					h = 1.3 * smoothstep(0.08, 0.4, t) + (1.0 - crease) * 1.1 * smoothstep(0.15, 0.4, t) + f * 0.9 * smoothstep(0.1, 0.3, t)
+				Kind.RIDGE:
+					var crest := exp(-pow((v + b * 0.35) / 0.3, 2.0)) * (1.0 - smoothstep(0.45, 1.05, absf(u)))
+					h = radius * 0.3 * tall * crest * worn * smoothstep(0.06, 0.45, t) + f * 2.5 * smoothstep(0.2, 0.5, t)
+				Kind.CLIFF:
+					# A tableland: sheer on one side, sloping to a beach on the other.
+					var sheer := smoothstep(-0.25, 0.3, u + b * 0.6)
+					var rise := lerpf(smoothstep(0.12, 0.95, t), smoothstep(0.0, 0.1, t), sheer)
+					h = radius * 0.16 * tall * rise * lerpf(worn, 1.0, sheer * 0.6) + f * 2.0 * smoothstep(0.1, 0.4, t)
+				Kind.ATOLL:
+					# A ring of low land with one way into the lagoon.
+					var gap := 1.0 - smoothstep(0.18, 0.5, absf(Vector2(u, v).angle()))
+					t = 0.31 - absf(d - 0.7) + coast * 0.4 - gap * 0.6
+					h = 1.4 * smoothstep(0.05, 0.25, t) + f * 0.8 * smoothstep(0.05, 0.2, t)
+				_:
+					h = radius * 0.2 * tall * smoothstep(0.1, 1.0, t) * worn + b * 5.0 * smoothstep(0.15, 0.5, t) + f * 1.5 * smoothstep(0.2, 0.5, t)
 			if t > 0.0:
-				# Gentle beach first, then the hill.
-				h = t * 5.0 + peak * smoothstep(0.1, 1.0, t) + bump * 4.0 * smoothstep(0.15, 0.5, t)
+				# The beach.
+				h += minf(t * radius * 0.1, 1.6) + maxf(t - 0.3, 0.0) * 2.0
 			else:
-				h = t * 28.0
+				# Shallows, then the edge of the shelf.
+				h = t * 12.0 - maxf(-t - 0.12, 0.0) * 30.0
+				if kind == Kind.ATOLL and d < 0.7:
+					h = maxf(h, -2.2 + f)
 			_heights[z * _n + x] = maxf(h, SEA_FLOOR)
+
+
+static func _noise(rng: RandomNumberGenerator, frequency: float, octaves: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = rng.randi()
+	n.frequency = frequency
+	n.fractal_octaves = octaves
+	return n
 
 
 func _make_mesh() -> void:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for z in _n:
+		for x in _n:
+			var v := _vertex(x, z)
+			verts.append(v)
+			normals.append(_normal(x, z))
+			colors.append(_ground_mix(x, z, v))
 	for z in _n - 1:
 		for x in _n - 1:
-			var a := _vertex(x, z)
-			var b := _vertex(x + 1, z)
-			var c := _vertex(x + 1, z + 1)
-			var d := _vertex(x, z + 1)
-			_triangle(verts, normals, colors, a, b, c)
-			_triangle(verts, normals, colors, a, c, d)
+			var a := z * _n + x
+			var b := a + 1
+			var c := a + _n + 1
+			var d := a + _n
+			# The deep sea floor is hidden by the water, so skip it.
+			if maxf(_heights[a], maxf(_heights[b], _heights[c])) > -6.5:
+				indices.append_array([a, b, c])
+			if maxf(_heights[a], maxf(_heights[c], _heights[d])) > -6.5:
+				indices.append_array([a, c, d])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
-	mesh.surface_set_material(0, mat)
+	mesh.surface_set_material(0, _ground_material())
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
+
+
+func _ground_material() -> Material:
+	return MeshKit.ground_material(false)
 
 
 func _vertex(x: int, z: int) -> Vector3:
@@ -200,35 +257,34 @@ func _vertex(x: int, z: int) -> Vector3:
 	return Vector3(p.x, _heights[z * _n + x], p.y)
 
 
-func _triangle(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
-	# The deep sea floor is hidden by the water, so skip it.
-	if maxf(a.y, maxf(b.y, c.y)) < -6.5:
-		return
-	var n := (c - a).cross(b - a).normalized()
-	var h := (a.y + b.y + c.y) / 3.0
-	var col := _ground_color(a, h, n)
-	# Small per-face variation gives the faceted look.
-	col = col.lightened(0.07 * absf(sin(a.x * 12.9 + a.z * 78.2)))
-	for v in [a, b, c]:
-		verts.append(v)
-		normals.append(n)
-		colors.append(col)
+func _normal(x: int, z: int) -> Vector3:
+	var west := _heights[z * _n + maxi(x - 1, 0)]
+	var east := _heights[z * _n + mini(x + 1, _n - 1)]
+	var north := _heights[maxi(z - 1, 0) * _n + x]
+	var south := _heights[mini(z + 1, _n - 1) * _n + x]
+	return Vector3(west - east, CELL * 2.0, north - south).normalized()
 
 
-## Colour of a terrain face with corner `corner`, mean height and normal.
-func _ground_color(_corner: Vector3, h: float, n: Vector3) -> Color:
-	if h < 1.1:
-		return Color("ecd59a")
-	if n.y < STEEP:
-		return Color("9a8f80")
-	return Color("8fc25a").lerp(Color("4c9150"), clampf((h - 1.0) / 7.0, 0, 1))
+func _normal_at_cell(p: Vector2) -> Vector3:
+	var g := ((p - _origin) / CELL).round()
+	return _normal(clampi(int(g.x), 0, _n - 1), clampi(int(g.y), 0, _n - 1))
+
+
+## What the ground shader should know about a vertex, see ground.gdshaderinc.
+func _ground_mix(x: int, z: int, v: Vector3) -> Color:
+	var around := 0.0
+	for o: Vector2i in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)]:
+		around += _heights[clampi(z + o.y, 0, _n - 1) * _n + clampi(x + o.x, 0, _n - 1)]
+	var crest := clampf(0.5 + (v.y - around * 0.25) * 0.3, 0.0, 1.0) if v.y > 0.0 else 0.5
+	return Color(crest, 1.0 if kind == Kind.SAND or kind == Kind.ATOLL else 0.0, 0.0)
 
 
 func _make_props(rng: RandomNumberGenerator) -> void:
 	var trunk := MeshKit.cylinder_mesh(0.22, 0.15, 1.6, 5)
 	var leaves := MeshKit.cylinder_mesh(1.25, 0.0, 3.0, 6)
 	var trees: Array[Transform3D] = []
-	for i in int(radius * 1.1):
+	var lush := 0.4 if kind == Kind.SAND or kind == Kind.ATOLL else 1.1
+	for i in int(radius * lush):
 		_try_prop(trees, rng, 1.6, Vector2(0.8, 1.4))
 	_multimesh(trunk, Color("7a5535"), trees, Vector3(0, 0.7, 0))
 	_multimesh(leaves, Color("2f7d4a"), trees, Vector3(0, 2.9, 0))
@@ -237,13 +293,38 @@ func _make_props(rng: RandomNumberGenerator) -> void:
 	for i in level * 12:
 		_try_prop(crystals, rng, 0.9, Vector2(0.6, 1.4))
 	_multimesh(MeshKit.cylinder_mesh(0.55, 0.0, 2.2, 5), Color("ffc23a"), crystals, Vector3(0, 0.8, 0), 0.35)
+	_make_rocks(rng)
+
+
+## Boulders in the surf and on the beach, in loose groups.
+func _make_rocks(rng: RandomNumberGenerator) -> void:
+	var rocks: Array[Transform3D] = []
+	var groups := 10 if kind == Kind.CLIFF or kind == Kind.RIDGE else 5
+	for i in groups:
+		# Walk inland until the water gets shallow.
+		var dir := Vector2.from_angle(rng.randf() * TAU)
+		var from := radius * 1.6
+		while from > 0.0 and height_at(center + dir * from) < -1.6:
+			from -= 1.5
+		for k in rng.randi_range(2, 5):
+			var p := dir * from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 7.0)
+			var h := height_at(p + center)
+			if h < -3.0 or h > 1.0:
+				continue
+			var size := rng.randf_range(0.5, 1.9)
+			var turn := Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, rng.randf()) * 0.6)
+			var b := Basis(Vector3.UP, rng.randf() * TAU) * turn * Basis.from_scale(Vector3(1.0, rng.randf_range(0.6, 1.1), 0.8) * size)
+			rocks.append(Transform3D(b, Vector3(p.x, maxf(h, -0.9) + size * 0.15, p.y)))
+	_multimesh(MeshKit.rock_mesh(), Color.WHITE, rocks, Vector3.ZERO)
+	if not rocks.is_empty():
+		_props[-1].material_override = MeshKit.rock_material()
 
 
 func _try_prop(out: Array[Transform3D], rng: RandomNumberGenerator, min_h: float, size: Vector2) -> void:
 	for attempt in 12:
 		var p := center + Vector2.from_angle(rng.randf() * TAU) * radius * sqrt(rng.randf())
 		var h := height_at(p)
-		if h > min_h:
+		if h > min_h and _normal_at_cell(p).y > STEEP:
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(size.x, size.y))
 			out.append(Transform3D(b, Vector3(p.x - center.x, h, p.y - center.y)))
 			return

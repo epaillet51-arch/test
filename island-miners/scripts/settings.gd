@@ -9,6 +9,8 @@ static var last_address := ""
 static var sound_on := true
 ## Index into Volcano.ACTIVITY_NAMES.
 static var volcano_activity := 2
+## Off for older phones: simpler ground, no smoothed edges, lower resolution.
+static var high_graphics := true
 
 
 static func load_all() -> void:
@@ -18,7 +20,9 @@ static func load_all() -> void:
 		last_address = str(c.get_value("lan", "address", ""))
 		volcano_activity = clampi(int(c.get_value("game", "volcano", volcano_activity)), 0, Volcano.ACTIVITY_NAMES.size() - 1)
 		sound_on = bool(c.get_value("sound", "on", true))
+		high_graphics = bool(c.get_value("graphics", "high", true))
 	apply_sound()
+	apply_graphics()
 
 
 static func save_all() -> void:
@@ -27,6 +31,7 @@ static func save_all() -> void:
 	c.set_value("lan", "address", last_address)
 	c.set_value("game", "volcano", volcano_activity)
 	c.set_value("sound", "on", sound_on)
+	c.set_value("graphics", "high", high_graphics)
 	c.save(PATH)
 
 
@@ -39,6 +44,19 @@ static func set_sound(on: bool) -> void:
 static func set_volcano(activity: int) -> void:
 	volcano_activity = activity
 	save_all()
+
+
+static func set_graphics(high: bool) -> void:
+	high_graphics = high
+	apply_graphics()
+	save_all()
+
+
+static func apply_graphics() -> void:
+	var view := (Engine.get_main_loop() as SceneTree).root
+	view.scaling_3d_scale = 1.0 if high_graphics else 0.7
+	view.msaa_3d = Viewport.MSAA_2X if high_graphics else Viewport.MSAA_DISABLED
+	MeshKit.apply_graphics()
 
 
 static func apply_sound() -> void:

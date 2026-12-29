@@ -2,6 +2,9 @@ class_name MeshKit
 ## Helpers for assembling low-poly models from primitives, with shared materials.
 
 static var _materials: Dictionary = {}
+static var _grounds: Array[ShaderMaterial] = []
+static var _rock: ArrayMesh
+static var _rock_material: StandardMaterial3D
 
 
 static func material(color: Color, glow := 0.0) -> StandardMaterial3D:
@@ -56,3 +59,61 @@ static func cylinder_mesh(bottom: float, top: float, height: float, sides := 10)
 	m.radial_segments = sides
 	m.rings = 1
 	return m
+
+
+static func ground_material(volcanic: bool) -> ShaderMaterial:
+	if _grounds.is_empty():
+		for i in 2:
+			var m := ShaderMaterial.new()
+			m.set_shader_parameter("sand_tex", preload("res://textures/sand.png"))
+			m.set_shader_parameter("grass_tex", preload("res://textures/grass.png"))
+			m.set_shader_parameter("dirt_tex", preload("res://textures/dirt.png"))
+			m.set_shader_parameter("rock_tex", preload("res://textures/rock.png"))
+			m.set_shader_parameter("rock_normal_tex", preload("res://textures/rock_normal.png"))
+			m.set_shader_parameter("variation_tex", preload("res://textures/variation.png"))
+			m.set_shader_parameter("volcanic", i == 1)
+			_grounds.append(m)
+		apply_graphics()
+	return _grounds[int(volcanic)]
+
+
+## Switches the ground to the chosen graphics setting, also while in use.
+static func apply_graphics() -> void:
+	for m in _grounds:
+		m.shader = preload("res://shaders/ground_high.gdshader") if Settings.high_graphics else preload("res://shaders/ground_low.gdshader")
+
+
+static func rock_material() -> StandardMaterial3D:
+	if _rock_material == null:
+		_rock_material = StandardMaterial3D.new()
+		_rock_material.albedo_texture = preload("res://textures/rock.png")
+		_rock_material.albedo_color = Color(0.8, 0.78, 0.75)
+		_rock_material.uv1_triplanar = true
+		_rock_material.uv1_scale = Vector3.ONE * 0.3
+		_rock_material.roughness = 0.9
+		_rock_material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		_rock_material.distance_fade_min_distance = 8.0
+		_rock_material.distance_fade_max_distance = 13.0
+	return _rock_material
+
+
+## A boulder: a sphere pushed in and out by noise.
+static func rock_mesh() -> ArrayMesh:
+	if _rock == null:
+		var ball := SphereMesh.new()
+		ball.radial_segments = 10
+		ball.rings = 6
+		var noise := FastNoiseLite.new()
+		noise.seed = 5
+		noise.frequency = 1.1
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var arrays := ball.get_mesh_arrays()
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i: int in arrays[Mesh.ARRAY_INDEX]:
+			var v := verts[i] * 2.0
+			st.add_vertex(v * (1.0 + noise.get_noise_3dv(v) * 0.9))
+		st.generate_normals()
+		_rock = st.commit()
+	return _rock
